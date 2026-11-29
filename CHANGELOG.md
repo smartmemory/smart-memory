@@ -1,3 +1,7 @@
+## Unreleased - DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1
+
+- `sm decide` now shows the hosted service's refusal when the new decision contradicts a rule in force: nothing is recorded, and the command lists each rule in plain words (would replace it, or clashes and why). Answer by running it again with `--replace ID`, `--keep-both ID[=SCOPE]` (a clash needs the scope where the new rule applies) or `--cancel`. A check that could not run is reported plainly and also records nothing. The local (Lite) backend is unchanged.
+
 ## 2.0.10
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.10` (lockstep). MCP `==2.0.10` (read-only decision effects tool, effects counts on decision write replies). Client stays `>=2.0.7,<2.1` (client did not move since 2.0.9).

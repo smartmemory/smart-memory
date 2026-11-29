@@ -83,7 +83,9 @@ def test_decide_help():
     assert result.exit_code == 0
     help_text = " ".join(result.stdout.split())
     assert "Repeat for each option" in help_text
-    assert "Replacing a decision is outside this command's scope" in help_text
+    assert "--replace ID" in help_text
+    assert "--keep-both ID[=SCOPE]" in help_text
+    assert "--cancel" in help_text
 
 
 # === 3. FIXTURES ===
