@@ -1,3 +1,7 @@
+## 2.0.11
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.11` (lockstep). MCP `==2.0.11` (decision_create shows the create conflict check and takes conflict_choices). `sm decide` shows the conflict refusal and takes --replace, --keep-both, --cancel. Client stays `>=2.0.7,<2.1` (the CLI builds the request itself and does not need client 2.0.11).
+
 ## Unreleased - DECISION-CREATE-CONFLICT-CHECK-ALL-PATHS-1
 
 - `sm decide` now shows the hosted service's refusal when the new decision contradicts a rule in force: nothing is recorded, and the command lists each rule in plain words (would replace it, or clashes and why). Answer by running it again with `--replace ID`, `--keep-both ID[=SCOPE]` (a clash needs the scope where the new rule applies) or `--cancel`. A check that could not run is reported plainly and also records nothing. The local (Lite) backend is unchanged.
