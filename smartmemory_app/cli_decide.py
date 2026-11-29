@@ -61,6 +61,11 @@ def decide_cmd(
         ],
     }
     choices = _choices_from_flags(replace_id, keep_both, cancel)
+    if cancel:
+        # Fix r1 (review M3): cancel records nothing, ever. No create is sent: the check is re-run on every create, so
+        # a conflict gone since the refusal would turn a create carrying no cancel choice into a recorded decision.
+        _echo_cancelled(as_json)
+        return
     if choices:
         body["conflict_choices"] = choices
     # 2. Send the same create contract to the configured backend.
@@ -70,19 +75,9 @@ def decide_cmd(
         detail = _decision_refusal(exc)
         if detail is None:
             raise
-        if cancel and detail.get("error_code") == _CONFLICT_CODE:
-            result = _cancel_all(_memory_request, body, detail)
-        else:
-            _refuse(detail, as_json)
+        _refuse(detail, as_json)
     if result is None:
         raise click.ClickException(_DAEMON_NOT_RUNNING_MSG)
-    if isinstance(result, dict) and result.get("status") == "cancelled":
-        click.echo(
-            json.dumps({"decision_id": None, "status": "cancelled"})
-            if as_json
-            else "Cancelled: nothing was recorded."
-        )
-        return
     decision_id = result.get("decision_id") if isinstance(result, dict) else None
     if not isinstance(decision_id, str) or not decision_id.strip():
         raise click.ClickException("SmartMemory returned a decision without an ID.")
@@ -161,18 +156,13 @@ def _decision_refusal(exc: click.ClickException) -> dict | None:
     return None
 
 
-def _cancel_all(request, body: dict, detail: dict):
-    """Answer a refusal with cancel for every rule it listed, so the service records the cancel."""
-    ids = [
-        r["id"]
-        for r in detail.get("conflicts") or []
-        if isinstance(r, dict) and r.get("id")
-    ]
-    body = {
-        **body,
-        "conflict_choices": {rule_id: {"choice": "cancel"} for rule_id in ids},
-    }
-    return request("POST", "/memory/decisions/create", json=body)
+def _echo_cancelled(as_json: bool) -> None:
+    """Say that nothing was recorded (the ``--cancel`` answer; no request is sent)."""
+    click.echo(
+        json.dumps({"decision_id": None, "status": "cancelled"})
+        if as_json
+        else "Cancelled: nothing was recorded."
+    )
 
 
 def _refuse(detail: dict, as_json: bool) -> None:

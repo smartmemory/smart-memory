@@ -56,6 +56,8 @@ class _Handler(BaseHTTPRequestHandler):
         choices = body.get("conflict_choices")
         if STATE["refusal"] is UNAVAILABLE:
             return self._send(503, {"detail": UNAVAILABLE})
+        if choices is None and STATE["refusal"] is None:
+            return self._send(200, {"decision_id": "dec_recorded"})
         if choices is None:
             return self._send(409, {"detail": STATE["refusal"]})
         if all(c["choice"] == "cancel" for c in choices.values()):
@@ -138,15 +140,22 @@ def test_keep_both_with_a_scope_is_sent(hosted):
     }
 
 
-def test_cancel_answers_cancel_for_every_listed_rule_and_stores_nothing(hosted):
+def test_cancel_records_nothing_and_sends_no_create(hosted):
     hosted["refusal"] = {**CONFLICT, "conflicts": [RULE, CLASH]}
     result = decide("--cancel")
     assert result.exit_code == 0, result.output
     assert "Cancelled: nothing was recorded." in result.output
-    assert hosted["seen"][1]["conflict_choices"] == {
-        "dec_monthly": {"choice": "cancel"},
-        "dec_eu": {"choice": "cancel"},
-    }
+    assert hosted["seen"] == []
+
+
+def test_cancel_records_nothing_when_the_conflict_is_gone(hosted):
+    """Fix r1 (review M3): the rules changed since the refusal, so a plain create would now save. Cancel must not."""
+    hosted["refusal"] = None
+    result = decide("--cancel", "--json")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"decision_id": None, "status": "cancelled"}
+    assert "Recorded decision" not in result.output
+    assert hosted["seen"] == []
 
 
 def test_a_clash_is_described_with_the_judges_reason(hosted):
