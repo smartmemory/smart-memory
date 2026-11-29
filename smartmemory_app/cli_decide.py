@@ -129,7 +129,9 @@ def _choices_from_flags(
 ) -> dict:
     """Build the create call's ``conflict_choices`` from the flags (empty when none)."""
     if cancel and (replace_id or keep_both):
-        raise click.UsageError("--cancel cannot be combined with --replace or --keep-both.")
+        raise click.UsageError(
+            "--cancel cannot be combined with --replace or --keep-both."
+        )
     choices: dict = {}
     if replace_id:
         choices[_nonblank(replace_id, "--replace")] = {"choice": "replace"}
@@ -137,7 +139,9 @@ def _choices_from_flags(
         rule_id, _, scope = entry.partition("=")
         rule_id = _nonblank(rule_id, "--keep-both")
         if rule_id in choices:
-            raise click.BadParameter(f"{rule_id} is named twice", param_hint="--keep-both")
+            raise click.BadParameter(
+                f"{rule_id} is named twice", param_hint="--keep-both"
+            )
         choice: dict = {"choice": "keep_both"}
         if scope.strip():
             choice["scope"] = scope.strip()
@@ -159,8 +163,15 @@ def _decision_refusal(exc: click.ClickException) -> dict | None:
 
 def _cancel_all(request, body: dict, detail: dict):
     """Answer a refusal with cancel for every rule it listed, so the service records the cancel."""
-    ids = [r["id"] for r in detail.get("conflicts") or [] if isinstance(r, dict) and r.get("id")]
-    body = {**body, "conflict_choices": {rule_id: {"choice": "cancel"} for rule_id in ids}}
+    ids = [
+        r["id"]
+        for r in detail.get("conflicts") or []
+        if isinstance(r, dict) and r.get("id")
+    ]
+    body = {
+        **body,
+        "conflict_choices": {rule_id: {"choice": "cancel"} for rule_id in ids},
+    }
     return request("POST", "/memory/decisions/create", json=body)
 
 
@@ -194,6 +205,7 @@ def _refusal_text(detail: dict) -> str:
         "  --cancel               record nothing",
     ]
     return "\n".join(lines)
+
 
 def _nonblank(value: str, parameter: str) -> str:
     """Trim surrounding whitespace and reject empty CLI arguments."""

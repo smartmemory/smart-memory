@@ -18,7 +18,11 @@ from smartmemory_app import config, storage
 from smartmemory_app.cli import cli
 
 # === 2. STUB SERVICE ===
-RULE = {"id": "dec_monthly", "content": "Invoices are sent monthly.", "kind": "replaces"}
+RULE = {
+    "id": "dec_monthly",
+    "content": "Invoices are sent monthly.",
+    "kind": "replaces",
+}
 CLASH = {
     "id": "dec_eu",
     "content": "EU invoices go out on the 1st.",
@@ -73,7 +77,14 @@ class _Handler(BaseHTTPRequestHandler):
 # === 3. FIXTURES ===
 @pytest.fixture
 def hosted(monkeypatch, tmp_path):
-    for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+    for key in (
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
     STATE.update(seen=[], refusal=CONFLICT)
@@ -83,13 +94,17 @@ def hosted(monkeypatch, tmp_path):
     monkeypatch.setenv("SMARTMEMORY_API_URL", f"http://127.0.0.1:{srv.server_port}")
     monkeypatch.setenv("SMARTMEMORY_API_KEY", "test_dcc_key")
     monkeypatch.setattr(config, "config_path", lambda: tmp_path / "config.toml")
-    monkeypatch.setattr(storage, "_remote_memory", None)  # the hosted client is a singleton: one per stub port
+    monkeypatch.setattr(
+        storage, "_remote_memory", None
+    )  # the hosted client is a singleton: one per stub port
     yield STATE
     srv.shutdown()
 
 
 def decide(*extra):
-    return CliRunner().invoke(cli, ["decide", "Invoices are sent weekly.", "--why", "cash flow", *extra])
+    return CliRunner().invoke(
+        cli, ["decide", "Invoices are sent weekly.", "--why", "cash flow", *extra]
+    )
 
 
 # === 4. TESTS ===
@@ -97,7 +112,10 @@ def test_a_contradiction_prints_the_rules_in_plain_words_and_records_nothing(hos
     result = decide()
     assert result.exit_code == 1, result.output
     assert "Not recorded: this contradicts 1 rule(s) already in force" in result.output
-    assert 'dec_monthly: "Invoices are sent monthly." (the new text would replace it)' in result.output
+    assert (
+        'dec_monthly: "Invoices are sent monthly." (the new text would replace it)'
+        in result.output
+    )
     for flag in ("--replace ID", "--keep-both ID[=SCOPE]", "--cancel"):
         assert flag in result.output
     assert "conflict_choices" not in hosted["seen"][0]
@@ -107,7 +125,9 @@ def test_replace_is_sent_and_records(hosted):
     result = decide("--replace", "dec_monthly", "--json")
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["decision_id"] == "dec_new"
-    assert hosted["seen"][0]["conflict_choices"] == {"dec_monthly": {"choice": "replace"}}
+    assert hosted["seen"][0]["conflict_choices"] == {
+        "dec_monthly": {"choice": "replace"}
+    }
 
 
 def test_keep_both_with_a_scope_is_sent(hosted):
