@@ -1,3 +1,7 @@
+## 2.0.15
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.15` (lockstep: the graph page's link read and link count no longer time out on a graph with thousands of link types). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.14
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.14` (lockstep: the ask box shows the current decision, internal receipts stay out of lists, faster full graph reads, tenant-bound deletes, an import keeps a decision's recorded date). MCP stays `==2.0.11` and client `>=2.0.7,<2.1` (neither moved since 2.0.11).
