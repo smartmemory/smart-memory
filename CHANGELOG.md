@@ -1,3 +1,7 @@
+## 2.0.16
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.16` (lockstep: the all-decisions map read and four ask and search fixes). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.15
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.15` (lockstep: the graph page's link read and link count no longer time out on a graph with thousands of link types). MCP pin unchanged at 2.0.11, client range unchanged.
