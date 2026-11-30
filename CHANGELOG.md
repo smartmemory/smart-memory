@@ -1,3 +1,7 @@
+## 2.0.12
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.12` (lockstep: an export carries the extracted entity graph and an import restores it). MCP stays `==2.0.11` and client `>=2.0.7,<2.1` (neither moved since 2.0.11).
+
 ## 2.0.11
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.11` (lockstep). MCP `==2.0.11` (decision_create shows the create conflict check and takes conflict_choices). `sm decide` shows the conflict refusal and takes --replace, --keep-both, --cancel. Client stays `>=2.0.7,<2.1` (the CLI builds the request itself and does not need client 2.0.11).
