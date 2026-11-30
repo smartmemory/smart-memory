@@ -1,3 +1,7 @@
+## 2.0.14
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.14` (lockstep: the ask box shows the current decision, internal receipts stay out of lists, faster full graph reads, tenant-bound deletes, an import keeps a decision's recorded date). MCP stays `==2.0.11` and client `>=2.0.7,<2.1` (neither moved since 2.0.11).
+
 ## 2.0.13
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.13` (lockstep: an export is a full copy of the workspace, and it no longer changes when notes are read). MCP stays `==2.0.11` and client `>=2.0.7,<2.1` (neither moved since 2.0.11).
