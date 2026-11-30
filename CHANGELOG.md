@@ -1,3 +1,7 @@
+## 2.0.13
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.13` (lockstep: an export is a full copy of the workspace, and it no longer changes when notes are read). MCP stays `==2.0.11` and client `>=2.0.7,<2.1` (neither moved since 2.0.11).
+
 ## 2.0.12
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.12` (lockstep: an export carries the extracted entity graph and an import restores it). MCP stays `==2.0.11` and client `>=2.0.7,<2.1` (neither moved since 2.0.11).
