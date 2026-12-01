@@ -1,3 +1,7 @@
+## 2.0.17
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.17` (lockstep: dated questions find the decision in force that day, the ask answer carries the decision's day and reasons, a draft that drops a requirement shows a conflict, clear provider-unavailable messages, citations written with typographic hyphens link to their records). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.16
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.16` (lockstep: the all-decisions map read and four ask and search fixes). MCP pin unchanged at 2.0.11, client range unchanged.
