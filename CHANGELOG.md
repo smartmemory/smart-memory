@@ -1,3 +1,7 @@
+## 2.0.18
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.18` (lockstep: ask lists the related decisions and notes when no decision is recorded, an owner or admin key can carry loosened settings into an import of the same account's export with every change audited, record numbers such as DEV-03 find the prefixed record first, a fact whose source was removed shows its previous source, exports keep links as stored, the licence names the connectors package). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.17
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.17` (lockstep: dated questions find the decision in force that day, the ask answer carries the decision's day and reasons, a draft that drops a requirement shows a conflict, clear provider-unavailable messages, citations written with typographic hyphens link to their records). MCP pin unchanged at 2.0.11, client range unchanged.
