@@ -1,3 +1,7 @@
+## 2.0.21
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.21` (lockstep: one call answers what the team decided, changed and disputed in a window, and new notes get relations from everyday wording in SmartMemory's own definitions). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.20
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.20` (lockstep: Ask has a streamed version that sends the notes it found first, then the answer's words, search and Ask are faster, decision provenance returns the "why" block, imported notes keep the dates their source recorded). MCP pin unchanged at 2.0.11, client range unchanged.
