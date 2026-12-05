@@ -1,3 +1,7 @@
+## 2.0.22
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.22` (lockstep: Ask answers without streaming when the model provider refuses a streamed request, and failed model calls log the provider's status and error code). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.21
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.21` (lockstep: one call answers what the team decided, changed and disputed in a window, and new notes get relations from everyday wording in SmartMemory's own definitions). MCP pin unchanged at 2.0.11, client range unchanged.
