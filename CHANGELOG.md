@@ -1,3 +1,7 @@
+## 2.0.23
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.23` (lockstep: workspaces get workflows, named boards whose items move from stage to stage with every move kept). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.22
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.22` (lockstep: Ask answers without streaming when the model provider refuses a streamed request, and failed model calls log the provider's status and error code). MCP pin unchanged at 2.0.11, client range unchanged.
