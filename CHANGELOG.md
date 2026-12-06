@@ -1,3 +1,7 @@
+## 2.0.24
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.24` (lockstep: reading every item of one kind no longer stops at 2,000 without a word). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.23
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.23` (lockstep: workspaces get workflows, named boards whose items move from stage to stage with every move kept). MCP pin unchanged at 2.0.11, client range unchanged.
