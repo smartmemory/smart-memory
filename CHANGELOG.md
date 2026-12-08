@@ -1,3 +1,7 @@
+## 2.0.25
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.25` (lockstep: a decision that depends on a replaced one is flagged for review, and Lite notes are ready sooner). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.24
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.24` (lockstep: reading every item of one kind no longer stops at 2,000 without a word). MCP pin unchanged at 2.0.11, client range unchanged.
