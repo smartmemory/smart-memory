@@ -1,3 +1,7 @@
+## 2.0.26
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.26` (lockstep: with an Anthropic key, saving a note extracts its entities and decisions again, and a long note's model answer is no longer cut off). MCP pin unchanged at 2.0.11, client range unchanged.
+
 ## 2.0.25
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.25` (lockstep: a decision that depends on a replaced one is flagged for review, and Lite notes are ready sooner). MCP pin unchanged at 2.0.11, client range unchanged.
