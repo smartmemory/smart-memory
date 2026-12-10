@@ -1,3 +1,7 @@
+## 2.0.27
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.27` (lockstep: deletes and workspace erases leave nothing behind, relationship phrases are learned per workspace, and a plain new value is flagged for review by default). MCP pin and client range unchanged.
+
 ## 2.0.26
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.26` (lockstep: with an Anthropic key, saving a note extracts its entities and decisions again, and a long note's model answer is no longer cut off). MCP pin unchanged at 2.0.11, client range unchanged.
