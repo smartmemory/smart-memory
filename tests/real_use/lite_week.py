@@ -74,6 +74,8 @@ def child_env(work: Path, data_dir: Path, net_log: Path) -> dict:
         TRANSFORMERS_OFFLINE="1",
         SMARTMEMORY_DATA_DIR=str(data_dir),
         SMARTMEMORY_MCP_MODE="local",
+        # PKG-LITE-AS-EXTRA-1: a run before setup no longer picks local by itself; the week is a Lite user.
+        SMARTMEMORY_MODE="local",
         SMARTMEMORY_CRASH_REPORTS="0",
         SMARTMEMORY_ENV_CHECK="0",
         SMARTMEMORY_TELEMETRY="0",
