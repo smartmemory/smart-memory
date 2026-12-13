@@ -33,6 +33,7 @@ def test_get_memory_singleton(tmp_path):
 
     with (
         patch("smartmemory_app.storage._resolve_data_dir", return_value=tmp_path),
+        patch("smartmemory_app.storage.is_configured", return_value=True),
         patch("smartmemory_app.patterns.JSONLPatternStore", return_value=mock_store),
         patch(
             "smartmemory.ontology.pattern_manager.PatternManager", return_value=mock_pm
@@ -56,6 +57,7 @@ def test_get_memory_registers_atexit(tmp_path):
 
     with (
         patch("smartmemory_app.storage._resolve_data_dir", return_value=tmp_path),
+        patch("smartmemory_app.storage.is_configured", return_value=True),
         patch("smartmemory_app.patterns.JSONLPatternStore", return_value=mock_store),
         patch(
             "smartmemory.ontology.pattern_manager.PatternManager", return_value=mock_pm
@@ -194,13 +196,12 @@ def test_normalize_ingest_result_dict():
 
 
 def test_get_memory_raises_unconfigured_error():
-    """get_memory() raises UnconfiguredError when not configured and migration fails."""
+    """get_memory() raises UnconfiguredError when not configured (nothing is auto-written)."""
     import smartmemory_app.storage as storage
     from smartmemory_app.config import UnconfiguredError
 
     with (
         patch("smartmemory_app.storage.is_configured", return_value=False),
-        patch("smartmemory_app.storage._detect_and_migrate", return_value=False),
     ):
         with pytest.raises(UnconfiguredError, match="smartmemory setup"):
             storage.get_memory()

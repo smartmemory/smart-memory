@@ -8,7 +8,6 @@ import pytest
 
 from smartmemory_app.config import (
     SmartMemoryConfig,
-    _detect_and_migrate,
     config_path,
     get_api_key,
     is_configured,
@@ -196,15 +195,21 @@ def test_save_config_omits_smartmemory_table_when_unconfigured():
     assert "smartmemory" not in raw
 
 
-# ── _detect_and_migrate ───────────────────────────────────────────────────────
+# ── first run before setup (PKG-LITE-AS-EXTRA-1) ─────────────────────────────
 
 
-def test_detect_and_migrate_always_writes_local_config():
-    """Local deps are now hard dependencies, so migration always succeeds."""
-    result = _detect_and_migrate()
-    assert result is True
-    cfg = load_config()
-    assert cfg.mode == "local"
+def test_first_run_before_setup_writes_no_config_and_points_to_setup():
+    """Lite is an opt-in extra now: a run before setup never writes mode=local."""
+    from smartmemory_app.config import UnconfiguredError
+    from smartmemory_app.storage import get_memory
+
+    assert not config_path().exists()
+    with pytest.raises(UnconfiguredError) as exc:
+        get_memory()
+    assert "smartmemory setup" in str(exc.value)
+    assert 'pip install "smartmemory[lite]"' in str(exc.value)
+    assert not config_path().exists()
+    assert load_config().mode is None
 
 
 # ── get_api_key ───────────────────────────────────────────────────────────────

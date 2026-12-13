@@ -140,8 +140,10 @@ jobs:
           source "$tmpdir/resolver-env/bin/activate"
           python -m pip install --upgrade pip
           for attempt in {1..90}; do
+            # Resolves core with the [lite] extra too: the wrapper's opt-in `lite`
+            # extra (PKG-LITE-AS-EXTRA-1) must resolve as well as its default install.
             if pip install --dry-run --only-binary=:all: \
-              "smartmemory-core[lite]==$CV" \
+              "smartmemory-core[lite,wikipedia,typescript]==$CV" \
               "smartmemory-mcp==$CV"; then
               break
             fi

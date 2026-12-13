@@ -5,9 +5,9 @@
   - Claude Code hook installation (~/.claude/hooks/ + settings.json)
 
 Local mode: asks pipeline questions, writes config, wires Claude Code hooks.
-  All local deps (smartmemory-core, spaCy, usearch, filelock) are included
-  in the base `pip install smartmemory` — no extras needed.
-Remote mode: validates API key against /auth/me, stores in OS keychain,
+  Needs the opt-in Lite extra, `pip install "smartmemory[lite]"`
+  (PKG-LITE-AS-EXTRA-1); without it setup stops with that install line.
+Remote mode (the default since PKG-LITE-AS-EXTRA-1): validates API key against /auth/me, stores in OS keychain,
   writes config. No hook wiring (remote mode has no hook-invoked pipeline).
 
 DIST-SETUP-TUI-1: When running interactively with textual installed,
@@ -44,6 +44,7 @@ from smartmemory_app.daemon import (
 
 from smartmemory_app.support_diagnostics import download_failure, log_download_start
 from smartmemory_app.diagnostics import redact_credentials
+from smartmemory_app.lite_extra import LITE_INSTALL_CMD, lite_installed, require_lite
 from smartmemory_app.doctor import after_setup as _doctor_after_setup
 
 logger = logging.getLogger(__name__)
@@ -61,6 +62,10 @@ After `sm doctor`, look for `All checks passed.` That means the upgrade worked."
 
 
 # ── SetupResult — contract between TUI and business logic ─────────────────
+
+
+# The TUI's answer when Local was picked and the Lite extra is missing (PKG-LITE-AS-EXTRA-1).
+LITE_MISSING = "lite-missing"
 
 
 @dataclass
@@ -338,7 +343,7 @@ HOOK_REGISTRATIONS = _get_hook_registrations(shell="bash")
     "yes",
     is_flag=True,
     default=False,
-    help="Accept the default for every question (local mode unless --mode says otherwise).",
+    help="Accept the default for every question (the hosted service unless --mode says otherwise).",
 )
 @_doctor_after_setup  # SETUP-DOCTOR-1: show what the CLI will use, stop on a FAIL
 def setup(
@@ -390,7 +395,10 @@ def setup(
             return
 
     if yes and mode is None:
-        mode = "local"
+        mode = "remote"  # PKG-LITE-AS-EXTRA-1: the hosted service is the default
+    if mode == "local":
+        # Before any question or write: local mode needs the Lite extra.
+        require_lite()
     if (
         yes
         and mode == "remote"
@@ -398,7 +406,9 @@ def setup(
     ):
         raise click.ClickException(
             "Remote setup with --yes needs an API key.\n"
-            "Fix: run sm setup --mode remote --yes --api-key KEY"
+            "Fix: run sm setup --mode remote --yes --api-key KEY\n"
+            f"Or, to run it on this machine: {LITE_INSTALL_CMD}, "
+            "then sm setup --mode local --yes"
         )
 
     # Branch 1: Flags provided — use click flow directly
@@ -418,6 +428,8 @@ def setup(
             if result is None:
                 click.echo("Setup cancelled.")
                 return
+            if result.mode == LITE_MISSING:
+                require_lite()
             if result.mode == "remote":
                 # TUI only selected mode — hand off to click-based remote setup
                 _setup_remote(api_key, api_url)
@@ -472,10 +484,17 @@ def _setup_click(
     if mode is None:
         click.echo("Welcome to SmartMemory.\n")
         click.echo("Where do you want to store memories?")
-        click.echo("  1. Local:  on this machine, no account needed")
-        click.echo("  2. Remote: SmartMemory hosted service (api.smartmemory.ai)")
+        click.echo(
+            "  1. Hosted: SmartMemory service (api.smartmemory.ai), free account"
+        )
+        click.echo(
+            "  2. Local:  on this machine, no account needed"
+            + ("" if lite_installed() else f" (first: {LITE_INSTALL_CMD})")
+        )
         choice = click.prompt(">", type=click.Choice(["1", "2"]), default="1")
-        mode = "local" if choice == "1" else "remote"
+        mode = "remote" if choice == "1" else "local"
+        if mode == "local":
+            require_lite()
 
     if mode == "remote":
         _setup_remote(api_key, api_url)
@@ -552,6 +571,8 @@ def _resume_setup(state, *, api_key: str | None = None, yes: bool = False) -> No
                 "Remote setup with --yes needs an API key.\n"
                 "Fix: run sm setup --mode remote --yes --api-key KEY"
             )
+    if state.choices.get("mode", "local") == "local":
+        require_lite()
     run = SetupRun(state, api_key=api_key)
     run.resume()
     mode = state.choices.get("mode", "local")
@@ -900,8 +921,8 @@ def _setup_local(tracker=None, *, yes: bool = False) -> bool:
     ``tracker`` is the run's ``StepTracker`` (the daemon step and the checks after it
     run in ``_finish_local_run``). ``yes`` takes every default with no prompt.
 
-    All local deps (smartmemory-core, spaCy, usearch, filelock) are already
-    installed as part of `pip install smartmemory` — no extra install step needed.
+    Local mode needs the Lite extra (`pip install "smartmemory[lite]"`,
+    PKG-LITE-AS-EXTRA-1); callers check it with ``require_lite`` before this runs.
     """
     from smartmemory_app.config import config_path
     from smartmemory_app.daemon import is_running

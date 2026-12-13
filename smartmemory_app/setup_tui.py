@@ -29,7 +29,8 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
-from smartmemory_app.setup import NO_LOCAL_MODEL_NOTE, SetupResult
+from smartmemory_app.lite_extra import LITE_INSTALL_CMD, lite_installed
+from smartmemory_app.setup import LITE_MISSING, NO_LOCAL_MODEL_NOTE, SetupResult
 from smartmemory_app.setup_steps import (
     PlanStep,
     estimate_phrase,
@@ -89,8 +90,12 @@ class WelcomeScreen(Screen):
                 yield Static("\n[bold]Welcome to SmartMemory[/bold]\n", id="title")
                 yield Static("Where do you want to store memories?\n")
                 yield OptionList(
-                    Option("Local: on this machine, no account needed", id="local"),
-                    Option("Remote: SmartMemory hosted service", id="remote"),
+                    Option("Hosted: SmartMemory service, free account", id="remote"),
+                    Option(
+                        "Local: on this machine, no account needed"
+                        + ("" if lite_installed() else f" (first: {LITE_INSTALL_CMD})"),
+                        id="local",
+                    ),
                     id="mode-list",
                 )
         yield Footer()
@@ -98,6 +103,9 @@ class WelcomeScreen(Screen):
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         if event.option.id == "remote":
             self.app.exit(SetupResult(mode="remote"))
+        elif not lite_installed():
+            # PKG-LITE-AS-EXTRA-1: nothing written; setup prints the install line.
+            self.app.exit(SetupResult(mode=LITE_MISSING))
         else:
             self.app.push_screen(LLMScreen())
 

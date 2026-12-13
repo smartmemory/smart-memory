@@ -10,7 +10,9 @@ dependencies = [
     "jsonschema>=4.23",         # validate pinned mirror persistence shapes
     "rfc8785>=0.1.4",           # mirror frozen-context integrity
 
-    "smartmemory-core[lite,wikipedia,typescript]==2.0.28",  # EXACT pin — wrapper and core versions move in lockstep
+    "smartmemory-core[wikipedia,typescript]==2.0.28",  # EXACT pin — wrapper and core versions move in lockstep.
+                                     # No [lite]: the local engine is the opt-in `lite` extra below
+                                     # (PKG-LITE-AS-EXTRA-1, OWNER 2026-12-13 "lite as an extra now").
     "openai>=1.0.0,<3",                    # SDK transport for Groq and compatible providers
     "filelock>=3.12",                    # cross-process SQLite write locking
     "smartmemory-client>=2.0.7,<2.1",  # remote API client (s1-chat 2026-11-09, REL-2.0-RC2-CLIENT-DEP-1); the
@@ -38,6 +40,10 @@ smartmemory-core = { workspace = true }
 smartmemory-mcp = { workspace = true }
 
 [project.optional-dependencies]
+# Run SmartMemory on this machine: pip install "smartmemory[lite]". Unversioned on purpose:
+# the exact core pin above fixes the version, so the release pin rewrite (sync-core.yml,
+# publish.yml, release.sh) keeps touching exactly one smartmemory-core pin.
+lite = ["smartmemory-core[lite]"]
 dev = ["pytest>=8", "ruff==0.11.4"]
 folders = ["smartmemory-connectors>=2.0.1", "pypdf>=4.0"]  # CONN-LOCAL-FS-1: `sm folder sync` (not published yet)
 tui = ["textual>=8.0"]         # kept for backward compat (now included by default)

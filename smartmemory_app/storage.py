@@ -35,7 +35,6 @@ from smartmemory_app.config import (
     NO_LOCAL_MODEL_OFF_LINE,
     SmartMemoryConfig,
     UnconfiguredError,
-    _detect_and_migrate,
     is_configured,
     llm_off,
     llm_provider_none,
@@ -599,18 +598,21 @@ def get_memory(
 ):
     """Return the active memory backend (local or remote).
 
-    Raises UnconfiguredError if no config exists and auto-migration fails.
-    Auto-migration: if [local] deps are importable but no config exists, writes
-    a local config automatically (upgrade path for existing installations).
+    Raises UnconfiguredError if no mode is configured: nothing is written
+    (PKG-LITE-AS-EXTRA-1: a run before setup no longer writes mode=local, since
+    Lite is an opt-in extra and the hosted service is the default). Local mode
+    without the Lite extra raises LiteNotInstalledError (an UnconfiguredError)
+    naming the install command; the config is left untouched.
     """
+    from smartmemory_app.lite_extra import not_configured_message, require_lite
+
     if not is_configured():
-        if not _detect_and_migrate():
-            raise UnconfiguredError(
-                "SmartMemory is not configured. Run: smartmemory setup"
-            )
+        raise UnconfiguredError(not_configured_message())
     cfg = load_config()
     if cfg.mode == "remote":
         return _get_remote_memory(cfg)
+    if _memory is None:
+        require_lite()
     return _get_local_memory(data_dir, on_progress=on_progress)
 
 
