@@ -8,7 +8,7 @@
 
 **[Read the docs](https://docs.smartmemory.ai/)**
 
-SmartMemory remembers what you and your AI learn while you work: decisions, preferences, facts, and hard-won lessons. Next session, SmartMemory looks up the relevant parts and hands them back to your assistant automatically. It runs on your machine by default, with no Docker and no database to install.
+SmartMemory remembers what you and your AI learn while you work: decisions, preferences, facts, and hard-won lessons. Next session, SmartMemory looks up the relevant parts and hands them back to your assistant automatically. It connects to the hosted SmartMemory service by default, so there is nothing to run or operate. It also runs on your own machine if you prefer (see [Lite or Service](#lite-or-service)).
 
 Works out of the box with **Claude Code**, **Cursor**, and other MCP-compatible tools, or directly from **Python**.
 
@@ -21,7 +21,7 @@ pip install smartmemory
 smartmemory setup
 ```
 
-That's it. Setup asks a couple of questions (arrow keys, sensible defaults) and wires SmartMemory into Claude Code. Using Cursor instead? Run `smartmemory setup --for cursor`.
+That's it. Setup asks a couple of questions (arrow keys, sensible defaults), connects you to the hosted service with an API key from [www.smartmemory.ai](https://www.smartmemory.ai), and wires SmartMemory into Claude Code. Using Cursor instead? Run `smartmemory setup --for cursor`.
 
 Now try it:
 
@@ -162,6 +162,8 @@ The plugin uses a SmartMemory account (free tier: 1,000 notes, 200 searches per 
 SmartMemory doesn't just save text. It extracts the people, projects, and concepts inside each memory and links them into a knowledge graph. "Alice leads Project Atlas" becomes Alice, Project Atlas, and the relationship between them. That's why search can answer questions instead of just matching keywords, and why the viewer has a graph to draw.
 
 ## Use it from Python
+
+These examples run memory on your own machine, so they need the Lite extra: `pip install "smartmemory[lite]"`.
 
 ```python
 from smartmemory.tools.factory import create_lite_memory, lite_context
@@ -336,29 +338,30 @@ smartmemory lifecycle status           # Show lifecycle config and session stats
 ## Install options
 
 ```bash
-pip install smartmemory                  # Everything: local memory + MCP server + graph viewer + CLI
+pip install smartmemory                  # Service client: MCP server + graph viewer + CLI
+pip install "smartmemory[lite]"          # Also run memory on your own machine (Lite)
 pip install smartmemory-core[lite]       # Core library only, no CLI/MCP/viewer
 pip install smartmemory-core[gpu]        # Add the torch stack; CUDA is used automatically when present
 pip install "smartmemory-core[coreference]"  # Optional: resolves he/she/it on save, downloads a model
 ```
 
-Coreference is optional and not included in the default Lite install. This package does not define a `coreference` extra, so install the core one (above) into the same environment. It resolves he/she/it on save and downloads a model on first use.
+Coreference is optional and not included in the Lite extra. This package does not define a `coreference` extra, so install the core one (above) into the same environment. It resolves he/she/it on save and downloads a model on first use.
 
-The default install embeds with all-MiniLM-L6-v2 on ONNX Runtime: about 150 MB and a
+The Lite extra embeds with all-MiniLM-L6-v2 on ONNX Runtime: about 150 MB and a
 sub-second cold start, no torch. The `[gpu]` or `[torch]` extra swaps the runtime, not the
 model, so vectors and existing stores are interchangeable.
 
-> **`smartmemory`** is the distribution package. A single install bundles `smartmemory-core[lite]` (local SQLite + usearch storage), the unified MCP server, the graph viewer, and the CLI. You pick **local** or **remote** mode at `smartmemory setup` time, not at install time.
+> **`smartmemory`** is the distribution package. The plain install brings the unified MCP server, the graph viewer, and the CLI, and talks to the hosted service. The `[lite]` extra adds `smartmemory-core[lite]` (local SQLite + usearch storage) so memory can also run on your own machine. You pick **remote** or **local** mode at `smartmemory setup` time.
 > **`smartmemory-core`** is the core library for developers building on top of SmartMemory.
 
 **Local mode** wires Claude Code hooks, downloads the spaCy language model (about 15MB), and starts a persistent daemon. **Remote mode** validates your API key and stores it in the OS keychain.
 
 ## Lite or Service
 
-- **Lite** (the default): everything runs on your machine. SQLite graph plus usearch vectors, no Docker, no external services, no account. `pip install smartmemory` and go.
-- **Service**: connect to the managed SmartMemory backend instead of running storage locally. Run `smartmemory setup --mode remote` and paste an API key from [www.smartmemory.ai](https://www.smartmemory.ai). Nothing to install or operate, and there is a free tier to start on.
+- **Service** (the default): connect to the managed SmartMemory backend. Run `smartmemory setup` and paste an API key from [www.smartmemory.ai](https://www.smartmemory.ai). Nothing to install or operate, and there is a free tier to start on.
+- **Lite**: also runs on your own machine. SQLite graph plus usearch vectors, no Docker, no external services, no account. Install the extra with `pip install "smartmemory[lite]"`, then run `smartmemory setup` and pick Local.
 
-You choose Lite or Service at `smartmemory setup` time, not at install time, and you can switch later by re-running setup.
+You choose Service or Lite at `smartmemory setup` time, and you can switch later by re-running setup.
 
 ## Going deeper
 
@@ -392,7 +395,7 @@ Structural types like `code`, `plan`, `evaluation`, `anchor`, and `tool_call` ar
 ### Advanced recall in practice
 
 The quickstart above is capture and simple search. These are the recall patterns a flat memory file cannot do.
-Every example runs in local Lite mode with no API key (LLM extraction only matters when you want these
+Every example runs in local Lite mode (install the extra first: `pip install "smartmemory[lite]"`) with no API key (LLM extraction only matters when you want these
 classified automatically out of raw prose, rather than recorded explicitly). Shared setup:
 
 ```python
