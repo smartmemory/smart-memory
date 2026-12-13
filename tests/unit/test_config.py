@@ -198,6 +198,7 @@ def test_save_config_omits_smartmemory_table_when_unconfigured():
 # ── first run before setup (PKG-LITE-AS-EXTRA-1) ─────────────────────────────
 
 
+@pytest.mark.real_first_run
 def test_first_run_before_setup_writes_no_config_and_points_to_setup():
     """Lite is an opt-in extra now: a run before setup never writes mode=local."""
     from smartmemory_app.config import UnconfiguredError

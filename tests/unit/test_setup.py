@@ -334,7 +334,7 @@ def test_setup_exits_nonzero_when_daemon_is_not_ready(setup_runtime, flags, fail
         start.return_value = failure
 
     result = CliRunner().invoke(
-        setup.setup, ["--mode", "local"] if flags else [], input="1\n"
+        setup.setup, ["--mode", "local"] if flags else [], input="2\n"
     )
 
     assert result.exit_code == 1, result.output
@@ -458,7 +458,7 @@ def test_setup_warns_when_daemon_is_still_warming(setup_runtime, flags):
     setup, start, metrics, _ = setup_runtime
     start.return_value = {"status": "warming"}
     result = CliRunner().invoke(
-        setup.setup, ["--mode", "local"] if flags else [], input="1\n"
+        setup.setup, ["--mode", "local"] if flags else [], input="2\n"
     )
     assert result.exit_code == 0, result.output
     assert "still warming" in result.output

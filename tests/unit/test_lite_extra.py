@@ -13,6 +13,8 @@ from click.testing import CliRunner
 from smartmemory_app import lite_extra
 from smartmemory_app.config import SmartMemoryConfig, config_path, save_config
 
+pytestmark = pytest.mark.real_first_run
+
 INSTALL = 'pip install "smartmemory[lite]"'
 
 

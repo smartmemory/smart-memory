@@ -408,7 +408,7 @@ def setup(
             "Remote setup with --yes needs an API key.\n"
             "Fix: run sm setup --mode remote --yes --api-key KEY\n"
             f"Or, to run it on this machine: {LITE_INSTALL_CMD}, "
-            "then sm setup --mode local --yes"
+            "then run sm setup and pick Local"
         )
 
     # Branch 1: Flags provided — use click flow directly

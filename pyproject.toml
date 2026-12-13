@@ -68,6 +68,7 @@ testpaths = ["tests"]
 markers = [
     "integration: tests requiring real filesystem/subprocess (no mocks)",
     "needs_live_daemon: tests that bind localhost and require an unsandboxed daemon",
+    "real_first_run: opt out of the conftest fixture that treats an unconfigured test env as configured (PKG-LITE-AS-EXTRA-1)",
 ]
 
 [tool.ruff]

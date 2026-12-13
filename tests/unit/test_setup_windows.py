@@ -120,7 +120,7 @@ def test_windows_setup_click_flow_persists_config(tmp_path, monkeypatch, mode):
         )
     )
     monkeypatch.setattr(httpx, "get", auth)
-    inputs = "1\nn\nnone\nlocal\nsm\n\n" if mode == "local" else "2\ntest_windows_key\n"
+    inputs = "2\nn\nnone\nlocal\nsm\n\n" if mode == "local" else "1\ntest_windows_key\n"
     result = CliRunner().invoke(setup.setup, [], input=inputs)
     assert result.exit_code == 0, result.output
     assert config.load_config().mode == mode

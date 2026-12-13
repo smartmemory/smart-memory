@@ -223,7 +223,9 @@ def test_golden_fresh_install_first_add_fetches_both_models_and_saves(
     assert machine.runtime_download_flags == [False], (
         "runtime startup must stay disk-only"
     )
-    assert config_path().exists(), "unconfigured install migrates to local"
+    assert not config_path().exists(), (
+        "a run before setup writes no config (PKG-LITE-AS-EXTRA-1)"
+    )
 
 
 def test_golden_second_run_downloads_nothing(machine):

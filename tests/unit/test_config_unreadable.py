@@ -169,6 +169,7 @@ def test_read_only_callers_keep_reading_empty(kind, cls, caplog):
     assert path.read_bytes() == before
 
 
+@pytest.mark.real_first_run
 def test_first_run_never_overwrites_unreadable_config():
     """An unreadable file reads as unconfigured: get_memory writes nothing over it.
 
