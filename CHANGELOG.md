@@ -1,3 +1,7 @@
+## 2.0.28
+
+- Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.28` (lockstep: background saves are queued before they report stored and are retried, a rule change retires the earlier rule only where 2.0.27 would, search finds your own personal notes in a workspace, logs carry no exception text, credentials or person names).
+
 ## 2.0.27
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.27` (lockstep: deletes and workspace erases leave nothing behind, relationship phrases are learned per workspace, and a plain new value is flagged for review by default). MCP pin and client range unchanged.
