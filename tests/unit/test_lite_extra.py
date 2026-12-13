@@ -177,3 +177,15 @@ def test_setup_yes_without_mode_picks_the_hosted_service():
     assert "Remote setup with --yes needs an API key." in result.output
     assert INSTALL in result.output
     assert not config_path().exists()
+
+
+def test_native_check_on_a_service_install_names_the_extra_and_fails_nothing(
+    monkeypatch,
+):
+    from smartmemory_app import install_check
+
+    _without(monkeypatch, "usearch")
+    rows = install_check.native_library_checks()
+    assert not [row for row in rows if "FAIL:" in row], rows
+    assert any(lite_extra.LITE_INSTALL_CMD in row for row in rows), rows
+    assert not any(row.startswith("Native usearch") for row in rows), rows

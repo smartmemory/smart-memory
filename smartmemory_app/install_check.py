@@ -125,9 +125,24 @@ def python_requirement() -> str:
 
 
 def native_library_checks() -> list[str]:
-    """Share actual imports between first-run checks and offline doctor probes."""
+    """Share actual imports between first-run checks and offline doctor probes.
+
+    PKG-LITE-AS-EXTRA-1: usearch and the embedding runtime belong to the optional
+    Lite extra. A plain (service) install does not have them, which is not a fault:
+    one informational row names the extra, and nothing is reported as failed.
+    """
+    from smartmemory_app.lite_extra import LITE_INSTALL_CMD, lite_installed
+
     rows = []
-    for module, wheel in (("usearch.index", "usearch"), ("numpy", "numpy")):
+    lite = lite_installed()
+    natives = (("usearch.index", "usearch"), ("numpy", "numpy"))
+    if not lite:
+        natives = (("numpy", "numpy"),)
+        rows.append(
+            "Local storage (Lite): not installed, optional. "
+            f"To run memory on this machine: {LITE_INSTALL_CMD}"
+        )
+    for module, wheel in natives:
         try:
             importlib.import_module(module)
             rows.append(f"Native {wheel}: OK")
@@ -136,6 +151,8 @@ def native_library_checks() -> list[str]:
                 f"Native {wheel}: FAIL: {type(exc).__name__}: {exc}. "
                 f"Fix: python -m pip install --force-reinstall {wheel}"
             )
+    if not lite:
+        return rows
     try:
         from smartmemory.plugins.embedding import EmbeddingService
 
