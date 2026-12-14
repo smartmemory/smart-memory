@@ -378,3 +378,22 @@ def keyring_writes_enabled(monkeypatch):
     """Let setup's keyring write sites reach a patched ``keyring.set_password``."""
     monkeypatch.delenv("PYTHON_KEYRING_BACKEND", raising=False)
     monkeypatch.delenv("SMARTMEMORY_NO_KEYRING", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _unconfigured_runs_as_local(request, provider_env_leak_guard, monkeypatch):
+    """PKG-LITE-AS-EXTRA-1: a run before setup no longer writes mode=local by itself.
+
+    Tests written before that ran CLI and storage code with no config and relied on
+    the auto-write. They keep testing what they tested: an unconfigured test env
+    counts as configured (the Lite check still runs). Tests of the new first-run
+    behaviour opt out with ``@pytest.mark.real_first_run``.
+    """
+    if request.node.get_closest_marker("real_first_run"):
+        return
+    import smartmemory_app.cli as cli_module
+    import smartmemory_app.storage as storage_module
+    from smartmemory_app.lite_extra import require_lite
+
+    monkeypatch.setattr(cli_module, "_require_local_ready", require_lite)
+    monkeypatch.setattr(storage_module, "is_configured", lambda: True)

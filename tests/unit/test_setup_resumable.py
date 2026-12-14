@@ -220,7 +220,7 @@ def test_an_unusable_progress_file_starts_a_fresh_run(world, monkeypatch, caplog
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(body)
     _fake_checks(monkeypatch)
-    result = _invoke("--yes")
+    result = _invoke("--yes", "--mode", "local")
     assert result.exit_code == 0, result.output
     assert "Resuming" not in result.output
     assert warning in caplog.text
@@ -473,7 +473,7 @@ def test_rerun_resumes_at_the_first_step_whose_effect_is_gone(world, monkeypatch
 def test_restart_flag_forgets_the_saved_run_and_starts_over(world, monkeypatch):
     _saved(_through("daemon"))
     _fake_checks(monkeypatch)
-    result = _invoke("--restart", "--yes")
+    result = _invoke("--restart", "--yes", "--mode", "local")
     assert result.exit_code == 0, result.output
     assert "Resuming" not in result.output
     assert world.calls[0] == "_ensure_spacy" and "_start_daemon_local" in world.calls
@@ -482,7 +482,7 @@ def test_restart_flag_forgets_the_saved_run_and_starts_over(world, monkeypatch):
 
 # (id, saved state, setup flags) where a re-run does NOT resume
 _FRESH_ROWS = [
-    ("finished-run", {}, ["--yes"]),
+    ("finished-run", {}, ["--yes", "--mode", "local"]),
     ("other-mode-flag", _through("daemon"), ["--yes", "--mode", "local"]),
 ]
 
@@ -518,7 +518,7 @@ def test_resume_reruns_the_stop_step_only_while_it_is_unfinished(world, monkeypa
 
 def test_yes_runs_every_step_with_no_prompt_and_saves_the_defaults(world, monkeypatch):
     _fake_checks(monkeypatch)
-    result = _invoke("--yes", input="")
+    result = _invoke("--yes", "--mode", "local", input="")
     assert result.exit_code == 0, result.output
     cfg = config.load_config(apply_env=False)
     assert (cfg.mode, cfg.llm_provider, cfg.embedding_provider, cfg.spacy_model) == (
@@ -549,7 +549,7 @@ def test_yes_in_remote_mode_needs_a_key_and_says_how(world):
 
 def test_counter_shows_k_of_n_with_the_measured_estimate_per_step(world, monkeypatch):
     _fake_checks(monkeypatch)
-    result = _invoke("--yes")
+    result = _invoke("--yes", "--mode", "local")
     assert result.exit_code == 0, result.output
     plan = setup_steps.setup_plan("local", "local")
     starts = [
@@ -593,7 +593,7 @@ def test_every_failed_step_prints_one_plain_fix_line_and_is_saved_failed(
             monkeypatch, {key: Check(False, "effect missing", "Run: sm doctor")}
         )
         want_fix = "Run: sm doctor"
-    result = _invoke("--yes")
+    result = _invoke("--yes", "--mode", "local")
     record = setup_state.load().record(key)
     if key == "extra_models":  # optional: a warning, the run goes on
         assert result.exit_code == 0, result.output
@@ -662,7 +662,7 @@ def test_an_inherited_mode_variable_fails_setup_and_names_itself(world, monkeypa
 
     monkeypatch.setattr(setup_verify, "verify_step", verify)
     monkeypatch.setenv("SMARTMEMORY_MODE", "remote")
-    result = _invoke("--yes")
+    result = _invoke("--yes", "--mode", "local")
     assert result.exit_code == 1, result.output
     assert "SMARTMEMORY_MODE" in result.output
     assert "Fix: Unset SMARTMEMORY_MODE" in result.output
@@ -755,7 +755,7 @@ def test_setup_yes_ends_with_a_real_round_trip_in_lite(lite, monkeypatch):
     )
     monkeypatch.setitem(setup.LOCAL_DEFAULTS, "llm_provider", "none")
     monkeypatch.setitem(setup.LOCAL_DEFAULTS, "data_dir", str(lite))
-    result = _invoke("--yes")
+    result = _invoke("--yes", "--mode", "local")
     assert result.exit_code == 0, result.output
     assert "[11/11] Saving and recalling a test memory ..." in result.output
     assert "saved, read back and found a test memory in mode local" in result.output

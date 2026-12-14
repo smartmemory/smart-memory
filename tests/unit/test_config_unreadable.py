@@ -169,11 +169,16 @@ def test_read_only_callers_keep_reading_empty(kind, cls, caplog):
     assert path.read_bytes() == before
 
 
-def test_first_run_migration_refuses_unreadable_config():
-    """An unreadable file reads as unconfigured: auto-migration must not overwrite it."""
-    from smartmemory_app.config import _detect_and_migrate
+@pytest.mark.real_first_run
+def test_first_run_never_overwrites_unreadable_config():
+    """An unreadable file reads as unconfigured: get_memory writes nothing over it.
+
+    PKG-LITE-AS-EXTRA-1 removed the first-run auto-write of mode=local entirely.
+    """
+    from smartmemory_app.config import UnconfiguredError
+    from smartmemory_app.storage import get_memory
 
     path = _put("toml")
-    with pytest.warns(UserWarning, match="Fix or remove it"):
-        assert _detect_and_migrate() is False
+    with pytest.raises(UnconfiguredError):
+        get_memory()
     assert path.read_text(encoding="utf-8") == BROKEN

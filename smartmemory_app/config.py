@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+import click
 import tomli_w
 
 
@@ -263,12 +264,17 @@ def llm_off(cfg) -> bool:
     return local_llm_without_model(cfg) or llm_provider_none(cfg)
 
 
-class UnconfiguredError(RuntimeError):
-    """Raised by storage.get_memory() when no config exists and auto-migration fails.
+class UnconfiguredError(RuntimeError, click.ClickException):
+    """Raised by storage.get_memory() when no mode is configured (or local mode lacks Lite).
 
     Typed (not bare RuntimeError) so local_api.py can catch it specifically
-    and return HTTP 503 rather than letting FastAPI surface it as 500.
+    and return HTTP 503 rather than letting FastAPI surface it as 500. Also a
+    ``ClickException`` (PKG-LITE-AS-EXTRA-1) so the CLI prints the message and
+    exits 1 with no traceback.
     """
+
+    def __init__(self, message: str):
+        click.ClickException.__init__(self, message)
 
 
 @dataclass
@@ -638,24 +644,3 @@ def set_api_key(key: str) -> None:
         "Set SMARTMEMORY_API_KEY env var to avoid re-entering on next run.",
         stacklevel=2,
     )
-
-
-def _detect_and_migrate() -> bool:
-    """Auto-write local config when no config exists.
-
-    Called by storage.get_memory() before raising UnconfiguredError.
-    Since all local deps (smartmemory-core, usearch, filelock) are now
-    hard dependencies of the smartmemory package, we default to local mode
-    on first run — the user has everything they need.
-
-    Returns True if migration succeeded (local config written).
-    """
-    from smartmemory_app.env_sources import ConfigUnreadableError
-
-    try:
-        save_config(SmartMemoryConfig(mode="local"))
-    except ConfigUnreadableError as exc:
-        # An unreadable config looks unconfigured. Never overwrite it with defaults.
-        warnings.warn(exc.format_message(), stacklevel=2)
-        return False
-    return True

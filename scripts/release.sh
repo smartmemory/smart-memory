@@ -95,7 +95,7 @@ meta = next(n for n in zipfile.ZipFile(w).namelist() if n.endswith("METADATA"))
 pins = [l for l in zipfile.ZipFile(w).read(meta).decode().splitlines()
         if l.lower().startswith("requires-dist: smartmemory-core")]
 if not any(f"=={ver}" in p for p in pins):
-    sys.exit(f"FATAL: {base} does not pin smartmemory-core[lite]=={ver} (found: {pins}). "
+    sys.exit(f"FATAL: {base} does not pin smartmemory-core=={ver} (found: {pins}). "
              "Wrapper and core versions move in lockstep.")
 
 # --check-only can inspect a wheel built before the source pin was bumped.

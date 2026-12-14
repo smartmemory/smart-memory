@@ -369,6 +369,19 @@ def _child_texts(item: dict) -> list[str]:
     ]
 
 
+def _require_local_ready() -> None:
+    """Stop before the daemon when no mode is set or local mode lacks Lite.
+
+    PKG-LITE-AS-EXTRA-1: nothing is written; the message names the next command.
+    """
+    from smartmemory_app.config import UnconfiguredError, is_configured
+    from smartmemory_app.lite_extra import not_configured_message, require_lite
+
+    if not is_configured():
+        raise UnconfiguredError(not_configured_message())
+    require_lite()
+
+
 def _memory_request(method: str, path: str, **kwargs):
     """Route explicit memory operations by configured mode before touching a daemon."""
     from smartmemory_app.config import load_config
@@ -380,6 +393,7 @@ def _memory_request(method: str, path: str, **kwargs):
     kwargs = _scope_header.apply_local_pin(cfg, path, kwargs)
     if cfg.mode == "remote":
         return request_memory(cfg, method, path, **kwargs)
+    _require_local_ready()
     if path == "/memory/ask":
         kwargs["json"] = {k: v for k, v in kwargs["json"].items() if k != "reasoning"}
     return _daemon_request(method, path, **kwargs)
