@@ -1,3 +1,7 @@
+## Unreleased - README accuracy for memory-to-code links (CODE-DECISION-PINS-FILING-1)
+
+- docs: README lines on memory-to-code bridging and StaleMemoryEvolver now say what ships: experimental, off by default, not applied to decisions, and no detection of renames or deletions. Decisions pinned to code are on the roadmap as CODE-DECISION-PINS-1.
+
 ## Unreleased
 
 - PKG-LITE-AS-EXTRA-1: Lite is now an opt-in extra. `pip install smartmemory` installs the service client (CLI, MCP server, viewer) without the local storage stack (core pin `smartmemory-core[wikipedia,typescript]`). `pip install "smartmemory[lite]"` adds it back. `smartmemory setup` offers the hosted service first and as the default. `--yes` with no `--mode` now means remote.

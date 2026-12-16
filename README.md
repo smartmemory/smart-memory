@@ -522,7 +522,7 @@ This means `sm add` returns after the fast pass while quality improves in the ba
 - **Self-learning EntityRuler**: Pattern-matching NER that improves with use. LLM discoveries feed back into rules
 - **Memory evolution**: Built-in evolvers transform memories over time, promoting stable facts, decaying stale ones, and tracking what you actually use
 - **Hybrid search**: Graph-structured search plus BM25/embedding RRF fusion with query decomposition for compound queries
-- **Code indexer**: AST-based Python and TypeScript parser with cross-file call resolution, semantic code search, and memory-to-code graph bridging
+- **Code indexer**: AST-based Python and TypeScript parser with cross-file call resolution, semantic code search, and memory-to-code graph bridging (experimental, off by default)
 - **Two-tier ingestion**: Instant spaCy extraction plus async LLM enrichment
 - **MCP server**: Works with Claude Code, Cursor, and other MCP-compatible tools
 - **Portable, no lock-in**: Export and import your whole memory as Open Knowledge Format bundles (Google's OKF v0.1), a portable format of Markdown files with YAML frontmatter. The Obsidian plugin reads and writes the same format, so you can round-trip a workspace through a vault without a proprietary converter. `sm export ./bundle` / `sm import ./bundle`
@@ -544,7 +544,7 @@ SmartMemory includes built-in evolvers that automatically transform memories. In
 - **OpinionSynthesisEvolver**: Synthesizes opinions from accumulated observations
 - **ObservationSynthesisEvolver**: Creates entity summaries from scattered facts
 - **OpinionReinforcementEvolver**: Adjusts opinion confidence based on new evidence
-- **StaleMemoryEvolver**: Flags memories as stale when referenced source code changes
+- **StaleMemoryEvolver**: Optional, off by default. Flags memories when the indexed commit changes. Does not detect renames or deletions
 
 **Enhanced evolvers** (neuroscience-inspired dynamics):
 - **ExponentialDecayEvolver**: Time-based activation decay with configurable half-life
