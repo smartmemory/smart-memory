@@ -1,3 +1,7 @@
+## Unreleased - code bundle --renames-base (CODE-PINS-FINGERPRINT-1)
+
+- feat: `smartmemory code bundle --renames-base <commit>` records git's file renames since that commit in the snapshot (`renames`, `renames_base`). Snapshots from a core with CODE-PINS-FINGERPRINT-1 also carry `fingerprint_scheme` and a body fingerprint and signature on each entity. Without the option the command behaves as before.
+
 ## Unreleased - README accuracy for memory-to-code links (CODE-DECISION-PINS-FILING-1)
 
 - docs: README lines on memory-to-code bridging and StaleMemoryEvolver now say what ships: experimental, off by default, not applied to decisions, and no detection of renames or deletions. Decisions pinned to code are on the roadmap as CODE-DECISION-PINS-1.
