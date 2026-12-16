@@ -331,6 +331,12 @@ def _write_atomic(out: Path, snapshot: dict) -> int:
         "The forge/stratum code-graph consumer (STRAT-CODEGRAPH-1) reads minimal by default and full is opt-in for it."
     ),
 )
+@click.option(
+    "--renames-base",
+    default=None,
+    metavar="COMMIT",
+    help="Also record git's file renames since this commit (renames, renames_base). Needs a git checkout.",
+)
 def code_bundle_cmd(
     path: str,
     repo: str,
@@ -339,6 +345,7 @@ def code_bundle_cmd(
     extra_excludes: tuple[str, ...],
     allow_partial: bool,
     fields: str,
+    renames_base: str | None,
 ) -> None:
     """Write a store-free local snapshot of a checkout (no backend, no upload, no embeddings).
 
@@ -362,6 +369,8 @@ def code_bundle_cmd(
             list(languages) if languages else None,
             allow_partial=allow_partial,
             fields=fields,
+            # Passed only when set, so the command still runs on a core without CODE-PINS-FINGERPRINT-1.
+            **({"renames_base": renames_base} if renames_base else {}),
         )
     except (CodePreparationError, ValueError) as exc:
         click.echo(f"[code:bundle] error: {exc}", err=True)
