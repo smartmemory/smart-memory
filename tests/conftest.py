@@ -19,6 +19,9 @@ os.environ["SMARTMEMORY_LAUNCH_METRICS_IN_TESTS"] = "1"
 # Suites set SMARTMEMORY_* on purpose: no inherited-variable prompt or warning
 # (CLI-ENV-DETECT-1). test_env_pin.py removes this to test the check itself.
 os.environ["SMARTMEMORY_ENV_CHECK"] = "0"
+# BUG-HOOKS-ORIENT-COLD-ENGINE-WAIT-1: a cold read hook never spawns a real daemon from a
+# test; tests of the autostart set it back to "1" and stub the spawn.
+os.environ["SMARTMEMORY_HOOK_AUTOSTART"] = "0"
 # Keep existing model files available without restoring access to the user's HOME.
 _REAL_HF_HOME = os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface"))
 

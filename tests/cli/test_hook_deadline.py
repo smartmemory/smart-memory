@@ -41,6 +41,8 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("SMARTMEMORY_MODE", "local")
     monkeypatch.setenv("SMARTMEMORY_CRASH_REPORTS", "0")
     monkeypatch.delenv("SMARTMEMORY_HOOK_DEADLINE", raising=False)
+    # These pin the deadline around the in-process engine, the opt-in cold path.
+    monkeypatch.setenv("SMARTMEMORY_HOOK_COLD_ENGINE", "inprocess")
     monkeypatch.setattr(cli_module, "_lifecycle_via_daemon", lambda *a, **k: None)
     exits = []
 

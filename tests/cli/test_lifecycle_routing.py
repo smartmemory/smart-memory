@@ -53,6 +53,8 @@ def test_local_still_tries_daemon_and_falls_back(
     isolated, monkeypatch, phase, daemon_available
 ):
     monkeypatch.setenv("SMARTMEMORY_MODE", "local")
+    # Read phases reach the engine on a daemon miss only when opted in.
+    monkeypatch.setenv("SMARTMEMORY_HOOK_COLD_ENGINE", "inprocess")
     body = payload(isolated)
     daemon_calls, engine_calls = [], []
 
@@ -362,3 +364,78 @@ def test_local_daemon_failures_fail_open_with_short_connect_budget(
         "write": 5.0,
         "pool": 5.0,
     }
+
+
+# ── BUG-HOOKS-ORIENT-COLD-ENGINE-WAIT-1: cold local read hooks give up at once ──
+
+
+@pytest.fixture
+def cold_local(isolated, monkeypatch):
+    """Local mode, no daemon answers, the engine must not run, spawns recorded."""
+    import subprocess
+
+    monkeypatch.setenv("SMARTMEMORY_MODE", "local")
+    monkeypatch.delenv("SMARTMEMORY_HOOK_COLD_ENGINE", raising=False)
+    monkeypatch.setenv("SMARTMEMORY_HOOK_AUTOSTART", "1")
+    monkeypatch.setattr(cli_module, "_lifecycle_via_daemon", lambda path, body: None)
+    monkeypatch.setattr(cli_module, "_daemon_marker_live", lambda: False)
+    for phase in ("orient", "recall"):
+        monkeypatch.setattr(
+            MemoryLifecycle,
+            phase,
+            lambda self, *a, **k: pytest.fail("cold hook ran the in-process engine"),
+        )
+    spawns = []
+
+    class FakePopen:
+        def __init__(self, argv, **kwargs):
+            spawns.append((argv, kwargs))
+
+    monkeypatch.setattr(subprocess, "Popen", FakePopen)
+    return spawns
+
+
+@pytest.mark.parametrize("phase", ["orient", "recall"])
+def test_cold_local_read_hook_skips_engine_and_warms_daemon(
+    cold_local, isolated, phase, caplog
+):
+    import logging
+    import sys
+
+    with caplog.at_level(logging.WARNING):
+        first = invoke(phase, payload(isolated))
+        second = invoke(phase, payload(isolated))
+    assert first.exit_code == 0, first.output
+    assert first.output == "" and second.output == ""
+    # One background start, then the stamp throttles the next event.
+    assert len(cold_local) == 1
+    argv, kwargs = cold_local[0]
+    assert argv == [sys.executable, "-P", "-m", "smartmemory_app", "start"]
+    assert kwargs["stdin"] is not None and kwargs["close_fds"] is True
+    assert (isolated / "data" / "daemon-autostart.stamp").exists()
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("no warm SmartMemory daemon answered" in w for w in warnings)
+
+
+def test_cold_hook_does_not_spawn_while_daemon_warms(cold_local, isolated, monkeypatch):
+    monkeypatch.setattr(cli_module, "_daemon_marker_live", lambda: True)
+    result = invoke("orient", payload(isolated))
+    assert result.exit_code == 0 and result.output == ""
+    assert cold_local == []
+
+
+def test_cold_hook_autostart_off_still_skips_engine(cold_local, isolated, monkeypatch):
+    monkeypatch.setenv("SMARTMEMORY_HOOK_AUTOSTART", "0")
+    result = invoke("orient", payload(isolated))
+    assert result.exit_code == 0 and result.output == ""
+    assert cold_local == []
+    assert not (isolated / "data" / "daemon-autostart.stamp").exists()
+
+
+def test_cold_hook_returns_well_inside_the_deadline(cold_local, isolated):
+    import time
+
+    started = time.monotonic()
+    result = invoke("orient", payload(isolated))
+    assert result.exit_code == 0
+    assert time.monotonic() - started < 1.0

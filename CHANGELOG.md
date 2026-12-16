@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- BUG-HOOKS-ORIENT-COLD-ENGINE-WAIT-1: in local mode, when no warm daemon answers, the `lifecycle orient` and `lifecycle recall` hooks return no context at once instead of cold-starting the engine inside the hook (which cost the whole 8 s deadline on a large store and still injected nothing). They start the daemon in the background (at most once every 2 minutes) and log one WARNING. `SMARTMEMORY_HOOK_COLD_ENGINE=inprocess` restores the old in-process wait; `SMARTMEMORY_HOOK_AUTOSTART=0` stops the hook from starting the daemon.
 - PKG-LITE-AS-EXTRA-1: Lite is now an opt-in extra. `pip install smartmemory` installs the service client (CLI, MCP server, viewer) without the local storage stack (core pin `smartmemory-core[wikipedia,typescript]`). `pip install "smartmemory[lite]"` adds it back. `smartmemory setup` offers the hosted service first and as the default. `--yes` with no `--mode` now means remote.
 - Local mode without the Lite extra (including an upgraded install whose config says local) stops with one message naming `pip install "smartmemory[lite]"`, exits non-zero and leaves the config untouched.
 - A run before setup no longer writes a local config by itself. It writes nothing, points to `smartmemory setup` and the Lite extra, and exits non-zero without prompting.

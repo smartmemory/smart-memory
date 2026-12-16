@@ -2745,6 +2745,87 @@ def _run_hook_with_deadline(command: str, work) -> None:
         click.echo(result)
 
 
+# BUG-HOOKS-ORIENT-COLD-ENGINE-WAIT-1: a cold engine (no warm daemon) used to cost
+# every SessionStart the whole 8 s deadline and inject nothing, because a large
+# local store cannot load in-process inside it. Now a local-mode read hook gives
+# up at once, starts the daemon in the background so the next event is warm, and
+# logs one WARNING. SMARTMEMORY_HOOK_COLD_ENGINE=inprocess restores the old wait;
+# SMARTMEMORY_HOOK_AUTOSTART=0 keeps the hook from starting the daemon.
+_HOOK_COLD_ENV = "SMARTMEMORY_HOOK_COLD_ENGINE"
+_HOOK_AUTOSTART_ENV = "SMARTMEMORY_HOOK_AUTOSTART"
+_AUTOSTART_STAMP = "daemon-autostart.stamp"
+_AUTOSTART_MIN_INTERVAL = 120.0  # seconds between background start attempts
+
+
+def _autostart_daemon() -> bool:
+    """Spawn a detached `smartmemory start`; True when one was started now."""
+    import time
+
+    if os.environ.get(_HOOK_AUTOSTART_ENV, "1").strip() == "0":
+        return False
+    if _daemon_marker_live():
+        return False  # alive but not answering yet: it is warming already
+    from smartmemory_app.daemon import _data_dir
+
+    stamp = _data_dir() / _AUTOSTART_STAMP
+    try:
+        if time.time() - stamp.stat().st_mtime < _AUTOSTART_MIN_INTERVAL:
+            return False
+    except FileNotFoundError:
+        pass
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.touch()
+    kwargs: dict = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "close_fds": True,
+        "cwd": str(Path.home()),
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = (
+            subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        )
+    else:
+        kwargs["start_new_session"] = True
+    subprocess.Popen([sys.executable, "-P", "-m", "smartmemory_app", "start"], **kwargs)
+    return True
+
+
+def _cold_engine_skipped(command: str) -> bool:
+    """Local mode, no warm daemon answered: skip the in-process engine and warm it."""
+    policy = os.environ.get(_HOOK_COLD_ENV, "").strip().lower() or "skip"
+    if policy == "inprocess":
+        return False
+    if policy != "skip":
+        log.warning(
+            "%s=%r is not skip or inprocess, using skip", _HOOK_COLD_ENV, policy
+        )
+    from smartmemory_app.config import load_config
+
+    try:
+        if load_config().mode == "remote":
+            return False
+    except Exception:
+        return False  # _lifecycle_request already warned and chose in-process
+    try:
+        started = _autostart_daemon()
+    except Exception as exc:
+        log.warning("%s could not start the daemon in the background: %s", command, exc)
+        started = False
+    log.warning(
+        "%s: no warm SmartMemory daemon answered, so no memory context was injected "
+        "for this event (the in-process engine was not cold-started inside the hook). %s "
+        "Set %s=inprocess to wait for the in-process engine instead.",
+        command,
+        "Started the daemon in the background; later events get context."
+        if started
+        else "Run `smartmemory start` to keep it warm.",
+        _HOOK_COLD_ENV,
+    )
+    return True
+
+
 def _orient_work(phases: _HookPhases) -> str:
     phases.enter("payload")
     body = _read_lifecycle_payload("orient")
@@ -2756,6 +2837,8 @@ def _orient_work(phases: _HookPhases) -> str:
     if out is not None:
         return out.get("context") or ""
 
+    if _cold_engine_skipped("lifecycle orient"):
+        return ""
     phases.enter("engine")
     session_id = body.get("session_id", "unknown")
     from smartmemory_app.lifecycle import MemoryLifecycle
@@ -2791,6 +2874,8 @@ def _recall_work(phases: _HookPhases) -> str:
     if out is not None:
         return out.get("context") or ""
 
+    if _cold_engine_skipped("lifecycle recall"):
+        return ""
     phases.enter("engine")
     return lc.recall(prompt, cwd=body.get("cwd"))
 
