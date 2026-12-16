@@ -450,7 +450,7 @@ def test_recall_never_downloads(machine, caplog):
     assert _warned(caplog, "never downloads")
 
 
-def test_hook_lifecycle_recall_never_downloads(machine, caplog):
+def test_hook_lifecycle_recall_never_downloads(machine, caplog, monkeypatch):
     """Hooks call `smartmemory lifecycle ...`; the real path never reaches a downloader.
 
     The lifecycle degrades by design (a hook must not fail the session): exit 0 and
@@ -458,6 +458,8 @@ def test_hook_lifecycle_recall_never_downloads(machine, caplog):
     """
     import json
 
+    # The in-process engine is the opt-in cold path (BUG-HOOKS-ORIENT-COLD-ENGINE-WAIT-1).
+    monkeypatch.setenv("SMARTMEMORY_HOOK_COLD_ENGINE", "inprocess")
     with (
         patch("smartmemory_app.cli._lifecycle_via_daemon", return_value=None),
         patch("smartmemory.tools.factory._ensure_spacy_model") as spacy_dl,
