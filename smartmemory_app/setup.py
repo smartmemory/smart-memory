@@ -1176,7 +1176,9 @@ def uninstall(keep_data: bool, delete_data: bool) -> None:
 
         stop_daemon()
     except Exception as exc:
-        logger.warning("Uninstall could not stop SmartMemory, it may still be running: %s", exc)
+        logger.warning(
+            "Uninstall could not stop SmartMemory, it may still be running: %s", exc
+        )
     _uninstall_launchd_plist()
     _deregister_hooks()
     _remove_hooks()
@@ -1194,17 +1196,24 @@ def _can_ask() -> bool:
     return sys.stdin is not None and sys.stdin.isatty()
 
 
-def _confirm_data_delete(dirs: list[Path], *, keep_data: bool, delete_data: bool) -> bool:
+def _confirm_data_delete(
+    dirs: list[Path], *, keep_data: bool, delete_data: bool
+) -> bool:
     """Whether to delete memories: the flags decide, else ask on a terminal, else keep."""
     if keep_data or not dirs:
         return False
     if delete_data:
         return True
     if not _can_ask():
-        click.echo("No terminal to ask on, so memories are kept. To delete them use --delete-data.")
+        click.echo(
+            "No terminal to ask on, so memories are kept. To delete them use --delete-data."
+        )
         return False
     where = " and ".join(str(path) for path in dirs)
-    return click.confirm(f"This can also delete all local memories in {where}. Delete them?", default=False)
+    return click.confirm(
+        f"This can also delete all local memories in {where}. Delete them?",
+        default=False,
+    )
 
 
 # ── Install helpers ───────────────────────────────────────────────────────────

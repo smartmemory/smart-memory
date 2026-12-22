@@ -2,6 +2,10 @@
 
 - fix: `LICENSE` names Regression Analytics LLC as copyright holder, distributor and licensor, and is now version 1.1. No other term changed.
 
+## Unreleased - `sm decide --replace` and `--keep-both` work in local mode (BUG-LITE-CLI-UNINSTALL-SYNC-DECIDE-1)
+
+- fix: the local create honors `conflict_choices` (`replace` retires the named rule, `keep_both` records the scope) instead of dropping it. An unknown field in the request is refused (422). Local mode still runs no conflict check of its own.
+
 ## Unreleased - `sm folder sync` imports files (BUG-LITE-CLI-UNINSTALL-SYNC-DECIDE-1)
 
 - fix: folder sync uses the paths the app serves (`/memory/ingest`, `/memory/{id}`), and removes the old note only after the new one is saved.

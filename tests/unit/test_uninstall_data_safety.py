@@ -9,7 +9,9 @@ from click.testing import CliRunner
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.delenv("SMARTMEMORY_DATA_DIR", raising=False)
-    monkeypatch.setattr("smartmemory_app.config.config_path", lambda: tmp_path / "config.toml")
+    monkeypatch.setattr(
+        "smartmemory_app.config.config_path", lambda: tmp_path / "config.toml"
+    )
     monkeypatch.setattr("smartmemory_app.setup.DATA_DIR", tmp_path / ".smartmemory")
     return tmp_path
 
@@ -64,7 +66,13 @@ def test_delete_removes_only_smartmemory_files(home, monkeypatch):
     (folder / "hook-queue" / "job").write_text("x")
     result = _uninstall("--delete-data")
     left = sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))
-    assert left == ["notes", "notes/mine.md", "sessions", "sessions/mine.txt", "thesis.docx"]
+    assert left == [
+        "notes",
+        "notes/mine.md",
+        "sessions",
+        "sessions/mine.txt",
+        "thesis.docx",
+    ]
     assert "thesis.docx" in result.output
 
 

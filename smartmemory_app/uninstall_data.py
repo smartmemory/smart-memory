@@ -64,7 +64,10 @@ OWN_FILES = (
 OWN_DIRS = ("hook-queue", "hook-queue-quarantine", "hook-spill", "persist-spool", "report-outbox",
             "spool-prefilter-quarantine", "public_knowledge")  # fmt: skip
 # Folders with ordinary names: only SmartMemory's files inside them go.
-SHARED_DIRS = {"sessions": ("*.json", "*.lock", "*.tmp"), "folders": ("*.json", "*.lock")}
+SHARED_DIRS = {
+    "sessions": ("*.json", "*.lock", "*.tmp"),
+    "folders": ("*.json", "*.lock"),
+}
 # Present in ``captures/`` once SmartMemory has used it.
 CAPTURE_MARKERS = ("events", "offsets", "ledger.lock")
 STORE_FILES = ("memory.db", "captures", "hook-queue", "entity_patterns.jsonl")
@@ -98,7 +101,9 @@ def holds_data(data_dir: Path) -> bool:
 
 def remove_own_files(data_dir: Path, *, default_dir: Path) -> None:
     """Delete SmartMemory's files in ``data_dir``; the folder itself goes only when nothing else is left in it."""
-    for target in _own_paths(data_dir, is_default=data_dir.resolve() == default_dir.resolve()):
+    for target in _own_paths(
+        data_dir, is_default=data_dir.resolve() == default_dir.resolve()
+    ):
         _delete(target)
     for name in (*SHARED_DIRS, "captures", "packs", "notes"):
         _remove_if_empty(data_dir / name)
@@ -108,15 +113,27 @@ def remove_own_files(data_dir: Path, *, default_dir: Path) -> None:
         return
     left = sorted(entry.name for entry in data_dir.iterdir())
     click.echo(f"Removed SmartMemory's files from {data_dir}.")
-    click.echo(f"Left {len(left)} item(s) there that are not recognised as SmartMemory's: {', '.join(left[:10])}")
+    click.echo(
+        f"Left {len(left)} item(s) there that are not recognised as SmartMemory's: {', '.join(left[:10])}"
+    )
 
 
 # === 4. INTERNAL HELPERS ===
 def _own_paths(data_dir: Path, *, is_default: bool) -> set[Path]:
-    paths = {path for pattern in OWN_FILES for path in data_dir.glob(pattern) if not path.is_dir()}
+    paths = {
+        path
+        for pattern in OWN_FILES
+        for path in data_dir.glob(pattern)
+        if not path.is_dir()
+    }
     paths |= {data_dir / name for name in OWN_DIRS if (data_dir / name).is_dir()}
     for name, patterns in SHARED_DIRS.items():
-        paths |= {path for pattern in patterns for path in (data_dir / name).glob(pattern) if path.is_file()}
+        paths |= {
+            path
+            for pattern in patterns
+            for path in (data_dir / name).glob(pattern)
+            if path.is_file()
+        }
     captures = data_dir / "captures"
     if any((captures / marker).exists() for marker in CAPTURE_MARKERS):
         paths.add(captures)
@@ -133,7 +150,11 @@ def _delete(path: Path) -> None:
         else:
             path.unlink(missing_ok=True)
     except OSError as exc:
-        log.warning("Uninstall could not delete %s, so its contents remain on disk: %s", path, exc)
+        log.warning(
+            "Uninstall could not delete %s, so its contents remain on disk: %s",
+            path,
+            exc,
+        )
 
 
 def _remove_if_empty(path: Path) -> None:

@@ -46,8 +46,16 @@ def _assert_served(method, path):
     from smartmemory_app.local_api import api
 
     assert path.startswith("/memory/"), (method, path)
-    scope = {"type": "http", "method": method, "path": path.removeprefix("/memory"), "root_path": ""}
-    assert any(route.matches(scope)[0] == Match.FULL for route in api.routes), (method, path)
+    scope = {
+        "type": "http",
+        "method": method,
+        "path": path.removeprefix("/memory"),
+        "root_path": "",
+    }
+    assert any(route.matches(scope)[0] == Match.FULL for route in api.routes), (
+        method,
+        path,
+    )
 
 
 @pytest.fixture

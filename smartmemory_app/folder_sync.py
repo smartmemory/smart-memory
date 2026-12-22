@@ -106,7 +106,9 @@ class DaemonSink:
             try:
                 self._delete(item_id)
             except FolderSyncError:
-                log.warning("Folder sync could not remove a replaced note or its new copy: both stay in memory")
+                log.warning(
+                    "Folder sync could not remove a replaced note or its new copy: both stay in memory"
+                )
             raise
 
     def archive(self, item_id: str, reason: str) -> None:
