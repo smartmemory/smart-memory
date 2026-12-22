@@ -480,6 +480,27 @@ def _guard_llm_route() -> None:
         setattr(core_llm, name, guarded)
 
 
+_MODEL_SETUP_HINT = "Run sm setup to install the missing model, then retry."
+
+
+@contextmanager
+def _missing_model_names_setup():
+    """Put this package's own fix in front of core's missing-model error.
+
+    Core's text names ``smartmemory-core install-models``, the right command for a
+    core-only install. Here it is not enough: it fetches only en_core_web_sm, not the
+    configured spaCy model, and a pipx or uv tool install does not put it on PATH.
+    The hint goes first so summaries that cut a long reason keep it. Use it as a
+    decorator on the core function, so call sites stay as they are.
+    """
+    from smartmemory.errors import MissingModelError
+
+    try:
+        yield
+    except MissingModelError as exc:
+        raise MissingModelError(f"{_MODEL_SETUP_HINT} {exc}") from exc
+
+
 def _get_local_memory(
     data_dir: str | None = None,
     on_progress: Callable[[str], None] | None = None,
@@ -504,6 +525,8 @@ def _get_local_memory(
         from smartmemory.tools.factory import create_lite_memory
         from smartmemory_app.event_sink import get_event_sink
         from smartmemory_app.patterns import JSONLPatternStore
+
+        create_lite_memory = _missing_model_names_setup()(create_lite_memory)
 
         # DIST-FULL-LOCAL-1 Phase 2b: apply coreference config to pipeline profile
         from smartmemory.pipeline.config import PipelineConfig
@@ -538,6 +561,12 @@ def _get_local_memory(
             from smartmemory.tools.factory import (
                 _require_spacy_model,
                 _require_embedding_model,
+            )
+
+            # Each check runs in its own thread and both may fail, so each is wrapped.
+            _require_spacy_model = _missing_model_names_setup()(_require_spacy_model)
+            _require_embedding_model = _missing_model_names_setup()(
+                _require_embedding_model
             )
 
             _run_startup_warmups(
@@ -1178,6 +1207,9 @@ _ALLOWED = frozenset(
         "metadata_filter",
         "include_reference",
         "memory_types",
+        # PACKS-TYPE-INHERITANCE-1: memory_type matches one type, never its declared
+        # child types. Core and the hosted search request both take it.
+        "exact_type",
     }
 )
 

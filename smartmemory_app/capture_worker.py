@@ -59,7 +59,9 @@ def _memory():
     # route at all (``llm_allowed=False``). Only the AI opt-in pins Groq, never subscription billing.
     from smartmemory_app.worker_entry import install_worker_spawner
 
-    from smartmemory_app.storage import _guard_llm_route
+    from smartmemory_app.storage import _guard_llm_route, _missing_model_names_setup
+
+    create_lite_memory = _missing_model_names_setup()(create_lite_memory)
 
     _hold_llm_if_provider_none()
     _guard_llm_route()  # no send to a provider the user did not pick (ROUTE-PORT-1)
