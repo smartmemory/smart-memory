@@ -62,7 +62,7 @@ def create_decision(body: DecisionWrite) -> dict:
         fields = body.model_dump(exclude={"conflict_choices"})
         fields.update(_kept_beside(choices))
         if replace:
-            return _replace(manager, replace[0], fields)
+            return _replace(memory, replace[0], fields)
         decision = manager.create(**fields)
         return {"decision_id": decision.decision_id}
 
@@ -102,7 +102,7 @@ def _kept_beside(choices: dict[str, ConflictChoice]) -> dict:
     return {"constraints": scopes, "context_snapshot": {"effects": record}}
 
 
-def _replace(manager, rule_id: str, fields: dict) -> dict:
+def _replace(memory, rule_id: str, fields: dict) -> dict:
     from smartmemory.decisions.held_supersession import (
         DecisionChangeRefused,
         HeldSupersession,
@@ -111,7 +111,8 @@ def _replace(manager, rule_id: str, fields: dict) -> dict:
 
     replacement = Decision(decision_id=Decision.generate_id(), **fields)
     try:
-        result = manager.supersede(
+        # The memory's own method, not a bare DecisionManager: it gives the replacement the old rule's project.
+        result = memory.supersede_decision(
             rule_id,
             replacement,
             reason=fields["rationale"],

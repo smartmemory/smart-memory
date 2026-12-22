@@ -190,7 +190,7 @@ def import_capture(
     ).hexdigest()
     # The fingerprint keeps its old input, so a transcript captured before is still recognised. The store gets the
     # project workspace as a tag: as ``workspace_id`` it is core's ownership stamp and the save is refused.
-    kwargs["context"] = tag_properties(kwargs["context"])
+    kwargs["context"] = tag_properties(kwargs["context"], explicit=True)
     kwargs["write_context"] = None
     cached = None
     for previous in reversed(queue.jobs()):
