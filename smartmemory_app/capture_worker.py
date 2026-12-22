@@ -61,6 +61,8 @@ def _memory():
 
     from smartmemory_app.storage import _guard_llm_route, _missing_model_names_setup
 
+    create_lite_memory = _missing_model_names_setup()(create_lite_memory)
+
     _hold_llm_if_provider_none()
     _guard_llm_route()  # no send to a provider the user did not pick (ROUTE-PORT-1)
     install_worker_spawner()  # saves here spawn the held wrapper worker, not core's
@@ -76,11 +78,10 @@ def _memory():
         os.environ["SMARTMEMORY_LLM_MODEL"] = "openai/gpt-oss-120b"
     os.environ["SMARTMEMORY_EMBEDDING_PROVIDER"] = "local"
     _core_summary_follows(ai)
-    with _missing_model_names_setup():
-        return create_lite_memory(
-            data_dir=str(queue.capture_dir().parent),
-            pipeline_profile=PipelineConfig.lite() if ai else PipelineConfig.costless(),
-        )
+    return create_lite_memory(
+        data_dir=str(queue.capture_dir().parent),
+        pipeline_profile=PipelineConfig.lite() if ai else PipelineConfig.costless(),
+    )
 
 
 def _core_summary_follows(ai: bool) -> None:

@@ -490,7 +490,8 @@ def _missing_model_names_setup():
     Core's text names ``smartmemory-core install-models``, the right command for a
     core-only install. Here it is not enough: it fetches only en_core_web_sm, not the
     configured spaCy model, and a pipx or uv tool install does not put it on PATH.
-    The hint goes first so summaries that cut a long reason keep it.
+    The hint goes first so summaries that cut a long reason keep it. Use it as a
+    decorator on the core function, so call sites stay as they are.
     """
     from smartmemory.errors import MissingModelError
 
@@ -525,6 +526,8 @@ def _get_local_memory(
         from smartmemory_app.event_sink import get_event_sink
         from smartmemory_app.patterns import JSONLPatternStore
 
+        create_lite_memory = _missing_model_names_setup()(create_lite_memory)
+
         # DIST-FULL-LOCAL-1 Phase 2b: apply coreference config to pipeline profile
         from smartmemory.pipeline.config import PipelineConfig
 
@@ -547,11 +550,10 @@ def _get_local_memory(
         }
         if on_progress is None:
             # Direct library callers keep the core factory's established one-shot path.
-            with _missing_model_names_setup():
-                memory = create_lite_memory(
-                    **create_kwargs,
-                    auto_download_models=False,
-                )
+            memory = create_lite_memory(
+                **create_kwargs,
+                auto_download_models=False,
+            )
         else:
             # The daemon owns the interactive startup surface. Split core's combined
             # prerequisite check into timed steps, then construct from the verified
@@ -562,25 +564,25 @@ def _get_local_memory(
             )
 
             # Each check runs in its own thread and both may fail, so each is wrapped.
-            def check_spacy() -> None:
-                with _missing_model_names_setup():
-                    _require_spacy_model(cfg.spacy_model)
+            _require_spacy_model = _missing_model_names_setup()(_require_spacy_model)
+            _require_embedding_model = _missing_model_names_setup()(
+                _require_embedding_model
+            )
 
-            def check_embedding() -> None:
-                with _missing_model_names_setup():
-                    _require_embedding_model(allow_download=False)
-
-            _run_startup_warmups(on_progress, check_spacy, check_embedding)
-            with _missing_model_names_setup():
-                memory = _timed_startup_step(
-                    on_progress,
-                    "Loading the spaCy language model and opening saved memories",
-                    "Language model and saved memories ready",
-                    lambda: create_lite_memory(
-                        **create_kwargs,
-                        auto_download_models=False,
-                    ),
-                )
+            _run_startup_warmups(
+                on_progress,
+                lambda: _require_spacy_model(cfg.spacy_model),
+                lambda: _require_embedding_model(allow_download=False),
+            )
+            memory = _timed_startup_step(
+                on_progress,
+                "Loading the spaCy language model and opening saved memories",
+                "Language model and saved memories ready",
+                lambda: create_lite_memory(
+                    **create_kwargs,
+                    auto_download_models=False,
+                ),
+            )
         # HOOK-CONSUMER-WARMUP-STORE-GATE-FU-1: a store finished after shutdown began is
         # never published. No other thread holds it yet, so this one closes it.
         with _store_gate:
