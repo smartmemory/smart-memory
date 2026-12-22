@@ -150,7 +150,11 @@ def test_dead_lettered_capture_comes_back_through_requeue(store, monkeypatch):
     assert row_workspace(row) == A
 
 
-def test_daemon_ingest_with_workspace_or_cwd_is_stored_and_separated(daemon, tmp_path):
+def test_daemon_ingest_with_workspace_or_cwd_is_stored_and_separated(
+    daemon, tmp_path, monkeypatch
+):
+    # Two plain folders, even when the temp dir itself sits inside a git checkout.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.resolve()))
     here, there = tmp_path / "here", tmp_path / "there"
     here.mkdir()
     there.mkdir()
