@@ -1,10 +1,10 @@
 SmartMemory Lite Runtime License
-Version 1.0, September 2026
+Version 1.1, December 2026
 
-Copyright (c) 2025-2026 SmartMemory. All rights reserved.
+Copyright (c) 2025-2026 Regression Analytics LLC. All rights reserved.
 
 This license governs the SmartMemory Lite Runtime: the compiled software
-distributed by SmartMemory under the package names "smartmemory" and
+distributed by Regression Analytics LLC under the package names "smartmemory" and
 "smartmemory-core", together with any bundled model, pattern, or
 configuration files (the "Runtime").
 
@@ -24,7 +24,7 @@ help@smartmemory.ai.
 
 2. Grant of use
 
-Subject to this license, SmartMemory grants you a worldwide, royalty-free,
+Subject to this license, Regression Analytics LLC grants you a worldwide, royalty-free,
 non-exclusive, non-transferable license to install and use the unmodified
 Runtime, for any purpose, including:
 
@@ -95,7 +95,7 @@ FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
 
 11. Limitation of liability
 
-IN NO EVENT SHALL SMARTMEMORY BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+IN NO EVENT SHALL REGRESSION ANALYTICS LLC BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
 LIABILITY, WHETHER IN CONTRACT, TORT, OR OTHERWISE, ARISING FROM OR IN
 CONNECTION WITH THE RUNTIME OR ITS USE.
 
