@@ -3,7 +3,7 @@
 One obvious way to see and change the workspace in both modes, and a check that the
 CLI writes where the web console reads.
 
-Local mode: a workspace is a tag on each memory (``metadata.workspace_id``). Hooks tag
+Local mode: a workspace is a tag on each memory (``workspace_tag.TAG_KEY``). Hooks tag
 by project folder (``derive_workspace_id``), plain ``sm add`` stores untagged unless a
 workspace is pinned here. The pin and local names live in ``workspaces.toml``.
 
@@ -38,6 +38,7 @@ from smartmemory_app.scope_header import (
     resolve_scope,
     save_registry,
 )
+from smartmemory_app.workspace_tag import TAG_KEY, row_workspace
 
 _NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _LOCAL_ID_RE = re.compile(r"ws_[0-9a-f]{12}")
@@ -77,12 +78,21 @@ def _local_counts() -> Optional[dict[str, int]]:
             ).fetchone():
                 return {}
             rows = db.execute(
-                "SELECT COALESCE(json_extract(properties, '$.workspace_id'), "
-                "json_extract(properties, '$.metadata.workspace_id')) AS ws, COUNT(*) "
+                f"SELECT json_extract(properties, '$.{TAG_KEY}'), "
+                f"json_extract(properties, '$.context_snapshot.{TAG_KEY}'), "
+                "json_extract(properties, '$.workspace_id'), "
+                "json_extract(properties, '$.metadata.workspace_id'), COUNT(*) "
                 "FROM nodes WHERE memory_type IS NULL OR memory_type != 'Version' "
-                "GROUP BY ws"
+                "GROUP BY 1, 2, 3, 4"
             ).fetchall()
-        return {(ws or ""): int(n) for ws, n in rows}
+        counts: dict[str, int] = {}
+        for tag, lesson_tag, old, old_nested, n in rows:
+            workspace = row_workspace(
+                {TAG_KEY: tag, "workspace_id": old},
+                {TAG_KEY: lesson_tag, "workspace_id": old_nested},
+            )
+            counts[workspace or ""] = counts.get(workspace or "", 0) + int(n)
+        return counts
     except (OSError, sqlite3.Error) as exc:
         click.echo(f"WARNING: local memory counts unavailable: {exc}", err=True)
         return None

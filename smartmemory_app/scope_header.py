@@ -29,6 +29,7 @@ import click
 import tomli_w
 
 from smartmemory_app import config as _config
+from smartmemory_app.workspace_tag import TAG_KEY
 
 log = logging.getLogger(__name__)
 
@@ -336,8 +337,9 @@ def without_caller_workspace(properties: Optional[dict]) -> dict:
     def clean(layer: dict) -> dict:
         nonlocal dropped
         out = dict(layer)
-        if out.pop("workspace_id", None) is not None:
-            dropped = True
+        for key in ("workspace_id", TAG_KEY):
+            if out.pop(key, None) is not None:
+                dropped = True
         if isinstance(out.get("metadata"), dict):
             out["metadata"] = clean(out["metadata"])
         return out

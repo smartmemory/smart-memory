@@ -14,6 +14,8 @@ from smartmemory.plugins.extractors.reasoning import (
 from smartmemory.utils.llm import get_last_usage
 from smartmemory.utils.token_tracking import COST_PER_1K_TOKENS
 
+from smartmemory_app.workspace_tag import row_workspace
+
 log = logging.getLogger(__name__)
 ORIGIN = "import:claude_code:lesson"
 
@@ -227,7 +229,7 @@ def _capture_lessons(mem, job, turns, item_ids, session_date, path):
             context = meta.get("context_snapshot") or {}
             if (
                 context.get("session_id") == job["session_id"]
-                and context.get("workspace_id") == job["workspace_id"]
+                and row_workspace(context) == job["workspace_id"]
             ):
                 ids.append(item.item_id)
         if ids:

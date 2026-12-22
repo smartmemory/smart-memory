@@ -42,7 +42,12 @@ from smartmemory_app.config import (
     local_llm_without_model,
     set_derived_env,
 )
-
+from smartmemory_app.workspace_tag import (
+    TAG_KEY,
+    install as install_workspace_tag,
+    row_workspace,
+    tag_properties,
+)
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +71,7 @@ RESERVED_INGEST_PROPERTIES = frozenset(
 # `workspace_id`. Not part of RESERVED_INGEST_PROPERTIES itself, because ingest()
 # receives the stamped workspace_id as a property (daemon stamp, `sm add` fallback,
 # lifecycle hooks) and must keep it.
-USER_RESERVED_PROPERTIES = RESERVED_INGEST_PROPERTIES | {"workspace_id"}
+USER_RESERVED_PROPERTIES = RESERVED_INGEST_PROPERTIES | {"workspace_id", TAG_KEY}
 
 _memory: "SmartMemory | None" = None
 _data_path: Path | None = None  # resolved once on first init; reused by ingest()
@@ -554,6 +559,7 @@ def _get_local_memory(
                     auto_download_models=False,
                 ),
             )
+        install_workspace_tag(memory)
         # HOOK-CONSUMER-WARMUP-STORE-GATE-FU-1: a store finished after shutdown began is
         # never published. No other thread holds it yet, so this one closes it.
         with _store_gate:
@@ -931,6 +937,8 @@ def _ingest_raw(content, memory_type, sync, properties, origin):
     if isinstance(mem, RemoteMemory):
         return mem.ingest(content, memory_type, context=ctx), True
     # Local path — acquire write lock for cross-process coordination
+    # A project workspace is a label on a local memory, never core's ownership stamp.
+    ctx = tag_properties(ctx)
     data_path = _data_path if _data_path is not None else _resolve_data_dir()
     lock = _get_lock_file(data_path)
     with lock:
@@ -1082,6 +1090,10 @@ def _result_dict(hit) -> dict:
     # ``to_dict`` leaves out. Copied only where stamped, so a get or list row gains no key.
     if "_matched_by" in getattr(hit, "__dict__", {}):
         row["matched_by"] = hit._matched_by
+    # A local row answers its project workspace as ``metadata.workspace_id``, the name filters and readers use.
+    metadata = row.get("metadata")
+    if isinstance(metadata, dict) and (workspace := metadata.get(TAG_KEY)):
+        row["metadata"] = {**metadata, "workspace_id": workspace}
     return row
 
 
@@ -1545,7 +1557,7 @@ def recall(
             # backend may not — and we don't want to render a non-snapshot as a frame.
             if getattr(snap, "memory_type", None) == "snapshot":
                 snap_meta = getattr(snap, "metadata", None) or {}
-                ws_match = workspace_id is None or snap_meta.get("workspace_id") in (
+                ws_match = workspace_id is None or row_workspace(snap_meta) in (
                     None,
                     workspace_id,
                 )

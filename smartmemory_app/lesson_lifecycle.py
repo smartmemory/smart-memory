@@ -11,6 +11,7 @@ from smartmemory.models.decision import Decision
 from smartmemory.utils.llm import call_llm, get_last_usage
 
 from smartmemory_app.capture_queue import capture_dir
+from smartmemory_app.workspace_tag import row_workspace, tag_properties
 
 log = logging.getLogger(__name__)
 MODEL = "openai/gpt-oss-120b"
@@ -317,13 +318,13 @@ def sum_usage(first, second):
 
 
 def decision_workspace(mem, decision):
-    context = decision.context_snapshot or {}
-    if context.get("workspace_id") is not None:
-        return context["workspace_id"]
+    workspace = row_workspace(decision.context_snapshot)
+    if workspace is not None:
+        return workspace
     # Ordinary decisions can carry workspace scope on MemoryItem rather than
     # inside the lesson-specific context snapshot.
     item = mem.get(decision.decision_id)
-    return (item.metadata or {}).get("workspace_id") if item is not None else None
+    return row_workspace(item.metadata) if item is not None else None
 
 
 def classify(mem, decisions, job, turns, receipt):
@@ -526,6 +527,9 @@ def apply_plan(mem, plan, path):
         ]
         action = actions[0] if actions else None
         context = entry["context_snapshot"]
+        # The journal keeps workspace_id. The store gets the tag: core strips a nested ownership key from every
+        # write, so a lesson stored with workspace_id alone showed in every workspace.
+        stored_context = tag_properties(context)
         if not entry.get("done"):
             for action in actions:
                 old = mem.get_decision(action["old_id"])
@@ -543,7 +547,7 @@ def apply_plan(mem, plan, path):
                                 for k, v in entry["decision"].items()
                                 if k != "origin"
                             },
-                            context_snapshot=context,
+                            context_snapshot=stored_context,
                         )
                         existing_replacement = mem.get_decision(replacement.decision_id)
                         if existing_replacement is not None:
@@ -589,11 +593,11 @@ def apply_plan(mem, plan, path):
                     fields = {
                         k: v for k, v in entry["decision"].items() if k != "decision_id"
                     }
-                    stored = mem.add_decision(**fields, context_snapshot=context)
+                    stored = mem.add_decision(**fields, context_snapshot=stored_context)
                     entry["id"] = stored.decision_id
             if entry["id"] and (not action or action["relation"] == "supersedes"):
                 mem.update_properties(
-                    entry["id"], {**context, "origin": plan["origin"]}
+                    entry["id"], {**stored_context, "origin": plan["origin"]}
                 )
             entry["done"] = True
             save_plan(path, plan)

@@ -20,6 +20,9 @@
    "smartmemory_app/capture_queue.py": {
     "count": 12
    },
+   "smartmemory_app/capture_reset.py": {
+    "count": 1
+   },
    "smartmemory_app/capture_slices.py": {
     "count": 1
    },
@@ -148,6 +151,13 @@
    ],
    "date": "2026-11-26",
    "reason": "K1 fix r1: handles the batch review found uncounted"
+  },
+  {
+   "changes": [
+    "lite_store_reset smartmemory_app/capture_reset.py 0->1"
+   ],
+   "date": "2026-12-22",
+   "reason": "BUG-LITE-WORKSPACE-TAG-SAVE-REFUSED-1: sm clear deletes the captures waiting beside the store"
   }
  ],
  "schema": 1

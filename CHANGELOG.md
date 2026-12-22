@@ -1,3 +1,10 @@
+## Unreleased - Local saves with a workspace are stored again (BUG-LITE-WORKSPACE-TAG-SAVE-REFUSED-1, 2026-12-22)
+
+- fix: in local mode every save that carried a workspace was refused since core 2.0.2: session captures from hooks, `/memory/ingest` with `workspace_id` or `cwd`, `sm add` with a pinned workspace, and transcript captures. The project workspace is now its own label (`project_workspace`), no longer core's ownership stamp, so these saves are stored and recall keeps workspaces apart. Answers still show it as `metadata.workspace_id`.
+- fix: memories a release before 2.0.2 stored with a workspace can be edited and deleted again, and an edit (a `replace` one too) keeps the workspace. Session lessons keep theirs.
+- To get back captures that failed: `sm lifecycle requeue-hooks --dry-run` lists them, `sm lifecycle requeue-hooks` queues them again, and the running daemon stores them. For failed transcripts, run `sm lifecycle requeue --errors`, then `sm lifecycle drain`.
+- fix: `sm clear` also deletes captures that are still queued, held or failed. Before, cleared text could be saved again.
+
 ## Unreleased - The Lite Runtime License names the company (RUNTIME-LICENSE-LEGAL-NAME-1, 2026-12-22)
 
 - fix: `LICENSE` names Regression Analytics LLC as copyright holder, distributor and licensor, and is now version 1.1. No other term changed.

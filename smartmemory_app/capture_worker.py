@@ -16,6 +16,12 @@ from smartmemory_app import capture_hold as hold
 from smartmemory_app import capture_queue as queue
 from smartmemory_app import capture_slices as slices
 from smartmemory_app.capture_slices import rss_mb
+from smartmemory_app.workspace_tag import (
+    claim_old_row,
+    install as install_workspace_tag,
+    row_workspace,
+    tag_properties,
+)
 
 log = logging.getLogger(__name__)
 
@@ -76,9 +82,11 @@ def _memory():
         os.environ["SMARTMEMORY_LLM_MODEL"] = "openai/gpt-oss-120b"
     os.environ["SMARTMEMORY_EMBEDDING_PROVIDER"] = "local"
     _core_summary_follows(ai)
-    return create_lite_memory(
-        data_dir=str(queue.capture_dir().parent),
-        pipeline_profile=PipelineConfig.lite() if ai else PipelineConfig.costless(),
+    return install_workspace_tag(
+        create_lite_memory(
+            data_dir=str(queue.capture_dir().parent),
+            pipeline_profile=PipelineConfig.lite() if ai else PipelineConfig.costless(),
+        )
     )
 
 
@@ -178,6 +186,10 @@ def import_capture(
     fingerprint = hashlib.sha256(
         json.dumps(kwargs, sort_keys=True).encode()
     ).hexdigest()
+    # The fingerprint keeps its old input, so a transcript captured before is still recognised. The store gets the
+    # project workspace as a tag: as ``workspace_id`` it is core's ownership stamp and the save is refused.
+    kwargs["context"] = tag_properties(kwargs["context"])
+    kwargs["write_context"] = None
     cached = None
     for previous in reversed(queue.jobs()):
         if previous["status"] == "done" and previous.get("fingerprint") == fingerprint:
@@ -242,11 +254,11 @@ def import_capture(
             existing = mem._graph.find_by_source_path(
                 "import:claude_code", f"{kwargs['context']['source_path']}#chunk{index}"
             )
-            if (
-                existing is not None
-                and existing.metadata.get("workspace_id") != job["workspace_id"]
-            ):
+            if existing is None:
+                continue
+            if row_workspace(existing.metadata) != job["workspace_id"]:
                 raise ValueError("Transcript natural key belongs to another workspace")
+            claim_old_row(mem, existing.item_id, mem.update_properties)
         result = mem.ingest_conversation_sync(
             **kwargs, source_ref=_source_ref(job, tail, byte_range)
         )

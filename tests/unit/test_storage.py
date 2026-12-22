@@ -257,7 +257,8 @@ def test_ingest_warns_when_reserved_properties_are_dropped(
         "memory_type": "episodic",
         "origin": "cli:add",
         "source": "user",
-        "workspace_id": "test_p1_local_workspace",
+        # The project workspace goes to core as a label, never as its ownership stamp.
+        "project_workspace": "test_p1_local_workspace",
     }
     warnings = [
         record.getMessage()
