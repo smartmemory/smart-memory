@@ -1,3 +1,7 @@
+## Unreleased - The temporal aging job is removed (BUG-TEMPORAL-AGING-WORSENS-NOTES-1, 2026-12-22)
+
+- docs: the README no longer lists `TemporalAgingEvolver`. The core release that removes it ignores its name in old settings with one warning, and notes it already wrote stay readable.
+
 ## Unreleased - Local saves with a workspace are stored again (BUG-LITE-WORKSPACE-TAG-SAVE-REFUSED-1, 2026-12-22)
 
 - fix: in local mode every save that carried a workspace was refused since core 2.0.2: session captures from hooks, `/memory/ingest` with `workspace_id` or `cwd`, `sm add` with a pinned workspace, and transcript captures. The project workspace is now its own label (`project_workspace`), no longer core's ownership stamp, so these saves are stored and recall keeps workspaces apart. Answers still show it as `metadata.workspace_id`.

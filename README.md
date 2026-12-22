@@ -556,7 +556,6 @@ SmartMemory includes built-in evolvers that automatically transform memories. In
 
 **Sleep-cycle and agent evolvers** (opt-in background re-derivation, REM/NREM analogs):
 - **MemoryConsolidationEvolver**: Re-derives consolidated memories across an entity's scattered facts during an idle "sleep cycle"
-- **TemporalAgingEvolver**: Rewrites future/planned facts into resolved past tense once their date passes ("going to Singapore in July" becomes "went to Singapore in July 2026") via reversible bi-temporal supersession. Triggered by the passage of time, never by re-parsing prose
 - **EvaluationEvolver**: Writes evidence-derived per-`(agent, dimension, domain)` performance scores via bi-temporal supersession. Read back with `get_evaluation()` / `list_evaluation_history()`
 - **SemanticToProceduralEvolver** / **ProceduralReinforcementEvolver** / **AnchorReconciliationEvolver**: Procedural promotion, usage-based strengthening, and spec-anchor drift reconciliation
 
@@ -579,7 +578,7 @@ SmartMemory features a unified, extensible plugin architecture. All plugins foll
 **Specialist plugins** (selected by pipeline stage, opt-in feature, or the Studio evolver catalog, not auto-run in the idle cycle):
 - **Extractors**: `GroqExtractor`, `DecisionExtractor`, `ReasoningExtractor`
 - **Enrichers**: `UsageTrackingEnricher`
-- **Evolvers**: `DecisionConfidenceEvolver`, `OpinionSynthesisEvolver`, `ObservationSynthesisEvolver`, `OpinionReinforcementEvolver`, `StaleMemoryEvolver`, `HebbianCoRetrievalEvolver`, `MemoryConsolidationEvolver`, `TemporalAgingEvolver`, `SemanticToProceduralEvolver`, `ProceduralReinforcementEvolver`, `AnchorReconciliationEvolver`
+- **Evolvers**: `DecisionConfidenceEvolver`, `OpinionSynthesisEvolver`, `ObservationSynthesisEvolver`, `OpinionReinforcementEvolver`, `StaleMemoryEvolver`, `HebbianCoRetrievalEvolver`, `MemoryConsolidationEvolver`, `SemanticToProceduralEvolver`, `ProceduralReinforcementEvolver`, `AnchorReconciliationEvolver`
 - **Grounders**: `PublicKnowledgeGrounder` (Wikidata QIDs)
 
 > Two registries coexist by design: a small **eager, auto-run** set (above) that runs in the idle/batch evolution cycle, and a **lazy catalog of ~40 evolvers** (`evolution/registry.py`) that Studio can select into workflow DAGs without importing every class at boot. Auto-run ⊆ catalog is an enforced invariant.
