@@ -967,7 +967,7 @@ def _ingest_raw(content, memory_type, sync, properties, origin):
         return mem.ingest(content, memory_type, context=ctx), True
     # Local path — acquire write lock for cross-process coordination
     # A project workspace is a label on a local memory, never core's ownership stamp.
-    ctx = tag_properties(ctx)
+    ctx = tag_properties(ctx, explicit=True)
     data_path = _data_path if _data_path is not None else _resolve_data_dir()
     lock = _get_lock_file(data_path)
     with lock:
@@ -1121,7 +1121,10 @@ def _result_dict(hit) -> dict:
         row["matched_by"] = hit._matched_by
     # A local row answers its project workspace as ``metadata.workspace_id``, the name filters and readers use.
     metadata = row.get("metadata")
-    if isinstance(metadata, dict) and (workspace := metadata.get(TAG_KEY)):
+    # A decision can hold it in its context snapshot alone.
+    if isinstance(metadata, dict) and (
+        workspace := row_workspace(metadata, metadata.get("context_snapshot"))
+    ):
         row["metadata"] = {**metadata, "workspace_id": workspace}
     return row
 
@@ -1295,6 +1298,9 @@ def search(
     dropped = sorted(search_kwargs.keys() - _ALLOWED)
     if dropped:
         log.warning("Search dropped unsupported kwargs: %s", ", ".join(dropped))
+    # False is core's default. Forwarding it alone would turn a "*" listing into a top_k-limited search.
+    if core_kwargs.get("exact_type") is False:
+        del core_kwargs["exact_type"]
     # `include_reference` is bound by this wrapper rather than captured in
     # search_kwargs, so it must be forwarded explicitly on the core search path.
     if include_reference:

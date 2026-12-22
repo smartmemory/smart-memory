@@ -529,7 +529,7 @@ def apply_plan(mem, plan, path):
         context = entry["context_snapshot"]
         # The journal keeps workspace_id. The store gets the tag: core strips a nested ownership key from every
         # write, so a lesson stored with workspace_id alone showed in every workspace.
-        stored_context = tag_properties(context)
+        stored_context = tag_properties(context, explicit=True)
         if not entry.get("done"):
             for action in actions:
                 old = mem.get_decision(action["old_id"])

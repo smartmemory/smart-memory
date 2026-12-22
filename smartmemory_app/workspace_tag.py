@@ -47,30 +47,57 @@ def _project(value: Any) -> str | None:
     return value
 
 
+def _label(value: Any) -> str | None:
+    """A label as a caller wrote it. Under the tag key any name is a label, even one shaped like a store identity."""
+    return value if isinstance(value, str) and value else None
+
+
 def row_workspace(*layers: Any) -> str | None:
     """The project workspace named by a row's property layers, or None for an untagged row.
 
     The tag wins over the old ``workspace_id`` form in every layer, and an earlier layer over a later one.
     """
     maps = [layer for layer in layers if isinstance(layer, Mapping)]
-    for key in (TAG_KEY, _OWNER_KEY):
+    for key, read in ((TAG_KEY, _label), (_OWNER_KEY, _project)):
         for layer in maps:
-            if found := _project(layer.get(key)):
+            if found := read(layer.get(key)):
                 return found
     return None
 
 
-def tag_properties(properties: Mapping[str, Any] | None) -> dict[str, Any]:
+def tag_properties(
+    properties: Mapping[str, Any] | None, *, explicit: bool = False
+) -> dict[str, Any]:
     """A copy of ``properties`` whose ``workspace_id`` is stored as the project tag.
 
-    Nested ``metadata`` is handled too, because core lifts it onto the row.
+    Nested ``metadata`` is handled too, because core lifts it onto the row. ``explicit`` says the value is the label a
+    save asked for, so it is kept whatever it looks like. Without it a store identity is core's stamp and is dropped.
     """
     out = dict(properties or {})
-    workspace = _project(out.pop(_OWNER_KEY, None))
+    read = _label if explicit else _project
+    workspace = read(out.pop(_OWNER_KEY, None))
     if workspace:
         out[TAG_KEY] = workspace
     if isinstance(out.get("metadata"), Mapping):
-        out["metadata"] = tag_properties(out["metadata"])
+        out["metadata"] = tag_properties(out["metadata"], explicit=explicit)
+    return out
+
+
+def _inherited(memory: Any, old_id: Any, properties: Any) -> dict[str, Any]:
+    """The replacement's ``properties`` with its own label, or else the label of the row it replaces."""
+    old = _stored(memory, old_id)
+    prior = row_workspace(old, old.get("context_snapshot"))
+    own = row_workspace(properties, (properties or {}).get("metadata"))
+    out = tag_properties(properties)
+    if own and prior and own != prior:
+        log.warning(
+            "The replacement of memory %s moves it from workspace %s to %s, as the replacement asked",
+            old_id,
+            prior,
+            own,
+        )
+    if prior and not own:
+        out[TAG_KEY] = prior
     return out
 
 
@@ -119,17 +146,18 @@ def _old_form(properties: Mapping[str, Any]) -> str | None:
     return _project(properties.get(_OWNER_KEY))
 
 
-def claim_old_row(memory: Any, item_id: Any, update: Any = None) -> None:
+def claim_old_row(memory: Any, item_id: Any, update: Any) -> None:
     """Move one old-form row to the new form before the write its holder asked for.
 
     Uses core's own explicit adoption, so core still decides: it adopts nothing on a store that serves other
-    identities, and it keeps the original stamp in the row's history. ``update`` writes the tag back; a delete needs none.
+    identities, and it keeps the original stamp in the row's history. ``update`` writes the tag back, for a delete too:
+    one that then fails must leave the row in its project.
     """
     workspace = _old_form(_stored(memory, item_id))
     adopt = getattr(memory, "adopt_foreign_records", None)
     if workspace is None or adopt is None:
         return
-    if item_id not in adopt([item_id]).adopted or update is None:
+    if item_id not in adopt([item_id]).adopted:
         return
     try:
         update(item_id, {TAG_KEY: workspace})
@@ -163,8 +191,8 @@ def install(memory: Any) -> Any:
         claim_old_row(memory, item_id, update)
         row = _stored(memory, item_id)
         context = row.get("context_snapshot")  # a session lesson carries its tag here
-        stored = _project(row.get(TAG_KEY)) or (
-            _project(context.get(TAG_KEY)) if isinstance(context, dict) else None
+        stored = _label(row.get(TAG_KEY)) or (
+            _label(context.get(TAG_KEY)) if isinstance(context, dict) else None
         )
         properties = _without_tag(properties or {}, stored)
         if stored:  # a replace write drops every property it is not given
@@ -183,10 +211,10 @@ def install(memory: Any) -> Any:
             kwargs["context"] = tag_properties(kwargs["context"])
         return add(item, *args, **kwargs)
 
-    def claiming(method, keep_tag):
+    def claiming(method):
         @wraps(method)
         def call(item_id, *args, **kwargs):
-            claim_old_row(memory, item_id, update if keep_tag else None)
+            claim_old_row(memory, item_id, update)
             return method(item_id, *args, **kwargs)
 
         return call
@@ -196,9 +224,21 @@ def install(memory: Any) -> Any:
     for name in _BY_ID_WRITES:
         method = getattr(memory, name, None)
         if method is not None:
-            setattr(
-                memory, name, claiming(method, keep_tag=not name.startswith("delete"))
-            )
+            setattr(memory, name, claiming(method))
+    replacing = getattr(memory, "supersede_decision", None)  # claims the old row first
+    if replacing is not None:
+
+        @wraps(replacing)
+        def supersede_decision(decision_id, new_decision, *args, **kwargs):
+            if (
+                new_decision is not None
+            ):  # None names a saved decision, which has its own label
+                new_decision.context_snapshot = _inherited(
+                    memory, decision_id, new_decision.context_snapshot
+                )
+            return replacing(decision_id, new_decision, *args, **kwargs)
+
+        memory.supersede_decision = supersede_decision
     superseding = getattr(memory, "ingest_superseding", None)
     if superseding is not None:
 
@@ -206,6 +246,7 @@ def install(memory: Any) -> Any:
         def ingest_superseding(item, *args, **kwargs):
             old = kwargs.get("supersedes", args[0] if args else None)
             claim_old_row(memory, old, update)
+            item.metadata = _inherited(memory, old, item.metadata)
             return superseding(item, *args, **kwargs)
 
         memory.ingest_superseding = ingest_superseding

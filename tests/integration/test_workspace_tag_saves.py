@@ -323,6 +323,162 @@ def test_search_and_get_answer_the_workspace(store):
     assert [r["item_id"] for r in found] == [item_id]
 
 
+# ── Edge paths (review-codex M1, M2, M3, L1) ───────────────────────────────
+
+
+@pytest.mark.parametrize("label", ["local", "lite_" + "a" * 32])
+def test_label_that_looks_like_a_store_identity_is_kept(daemon, label):
+    response = daemon.post(
+        "/memory/ingest",
+        json={
+            "content": "oranges invoice",
+            "workspace_id": label,
+            "context": {"origin": "cli:add"},
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    item_id = response.json()["item_id"]
+    assert row_workspace(_properties(item_id)) == label
+    assert storage.get(item_id)["metadata"]["workspace_id"] == label
+    assert "oranges" not in storage.recall(top_k=10, workspace_id=B)
+    assert "oranges" in storage.recall(top_k=10, workspace_id=label)
+    storage.get_memory().update_properties(item_id, {"content": "pears invoice"})
+    assert row_workspace(_properties(item_id)) == label
+
+
+def _abort(when):
+    """A temporary trigger that fails one statement on the store's writing connection."""
+    conn = storage.get_memory()._graph.backend._write_conn
+    conn.execute(
+        f"CREATE TEMP TRIGGER test_abort BEFORE {when} "
+        "BEGIN SELECT RAISE(ABORT, 'test stop'); END"
+    )
+    conn.commit()
+
+
+@pytest.mark.parametrize("method", ["delete", "delete_with_report"])
+def test_failed_delete_leaves_the_row_in_its_project(store, method):
+    item_id = storage.ingest(
+        "apricot invoice", properties={"workspace_id": A}, origin="cli:add"
+    )
+    _make_old_form(item_id, A)
+    conn = storage.get_memory()._graph.backend._write_conn
+    conn.execute(
+        f"CREATE TEMP TRIGGER test_abort BEFORE DELETE ON nodes WHEN OLD.item_id = '{item_id}' "
+        "BEGIN SELECT RAISE(ABORT, 'test stop'); END"
+    )
+    conn.commit()
+
+    with pytest.raises(sqlite3.IntegrityError, match="test stop"):
+        getattr(storage.get_memory(), method)(item_id)
+
+    assert row_workspace(_properties(item_id)) == A
+    assert "apricot" not in storage.recall(top_k=10, workspace_id=B)
+    assert "apricot" in storage.recall(top_k=10, workspace_id=A)
+
+
+def _supersede(item_id, metadata=None):
+    from smartmemory.models.memory_item import MemoryItem
+
+    item = MemoryItem(
+        content="crates of raspberries",
+        memory_type="episodic",
+        origin="cli:add",
+        metadata=metadata or {},
+    )
+    new_id = storage.get_memory().ingest_superseding(item, supersedes=item_id)
+    assert new_id
+    return new_id
+
+
+@pytest.mark.parametrize("old_form", [False, True], ids=["new", "stored-by-2.0.1"])
+def test_superseding_note_inherits_the_label(store, old_form):
+    item_id = storage.ingest(
+        "crates of apples", properties={"workspace_id": A}, origin="cli:add"
+    )
+    if old_form:
+        _make_old_form(item_id, A)
+
+    new_id = _supersede(item_id)
+
+    assert row_workspace(_properties(new_id)) == A
+    assert "raspberries" not in storage.recall(top_k=10, workspace_id=B)
+    assert "raspberries" in storage.recall(top_k=10, workspace_id=A)
+
+
+@pytest.mark.parametrize("key", ["workspace_id", TAG_KEY])
+def test_superseding_note_keeps_its_own_label(store, caplog, key):
+    item_id = storage.ingest("crates of apples", properties={"workspace_id": A})
+
+    new_id = _supersede(item_id, {key: B})
+
+    assert row_workspace(_properties(new_id)) == B
+    assert f"moves it from workspace {A} to {B}" in caplog.text
+
+
+@pytest.mark.parametrize("own", [None, B], ids=["inherits", "own-label"])
+def test_superseding_decision_inherits_the_label(store, own):
+    from smartmemory.models.decision import Decision
+    from smartmemory_app.lesson_lifecycle import decision_workspace
+    from smartmemory_app.workspace_tag import tag_properties
+
+    mem = storage.get_memory()
+    old = mem.add_decision(
+        content="Deploy on Tuesdays",
+        context_snapshot=tag_properties({"workspace_id": A}),
+    )
+    mem.update_properties(old.decision_id, tag_properties({"workspace_id": A}))
+    replacement = Decision(
+        decision_id="dec_replacement",
+        content="Deploy on Fridays",
+        context_snapshot={"workspace_id": own} if own else {},
+    )
+
+    mem.supersede_decision(old.decision_id, replacement, "changed")
+
+    new = mem.get_decision("dec_replacement")
+    assert decision_workspace(mem, new) == (own or A)
+    assert storage.get("dec_replacement")["metadata"]["workspace_id"] == (own or A)
+
+
+def test_decide_replace_keeps_the_label(store):
+    from smartmemory_app.lesson_lifecycle import decision_workspace
+    from smartmemory_app.local_decisions import (
+        ConflictChoice,
+        DecisionWrite,
+        create_decision,
+    )
+    from smartmemory_app.workspace_tag import tag_properties
+
+    mem = storage.get_memory()
+    old = mem.add_decision(
+        content="Deploy on Tuesdays",
+        context_snapshot=tag_properties({"workspace_id": A}),
+    )
+
+    made = create_decision(
+        DecisionWrite(
+            content="Deploy on Fridays",
+            rationale="changed",
+            conflict_choices={old.decision_id: ConflictChoice(choice="replace")},
+        )
+    )
+
+    new = mem.get_decision(made["decision_id"])
+    assert decision_workspace(mem, new) == A
+
+
+def test_wildcard_with_exact_type_false_lists_everything(store):
+    for word in ("one", "two", "three"):
+        storage.ingest(f"{word} note", origin="cli:add")
+
+    assert len(storage.search("*", top_k=1, exact_type=False)) == len(
+        storage.search("*", top_k=1)
+    )
+    assert len(storage.search("*", top_k=1, exact_type=False)) == 3
+
+
 # ── sm clear (review L1) ───────────────────────────────────────────────────
 
 
