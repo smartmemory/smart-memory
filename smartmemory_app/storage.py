@@ -480,6 +480,26 @@ def _guard_llm_route() -> None:
         setattr(core_llm, name, guarded)
 
 
+_MODEL_SETUP_HINT = "Run sm setup to install the missing model, then retry."
+
+
+@contextmanager
+def _missing_model_names_setup():
+    """Put this package's own fix in front of core's missing-model error.
+
+    Core's text names ``smartmemory-core install-models``, the right command for a
+    core-only install. Here it is not enough: it fetches only en_core_web_sm, not the
+    configured spaCy model, and a pipx or uv tool install does not put it on PATH.
+    The hint goes first so summaries that cut a long reason keep it.
+    """
+    from smartmemory.errors import MissingModelError
+
+    try:
+        yield
+    except MissingModelError as exc:
+        raise MissingModelError(f"{_MODEL_SETUP_HINT} {exc}") from exc
+
+
 def _get_local_memory(
     data_dir: str | None = None,
     on_progress: Callable[[str], None] | None = None,
@@ -527,10 +547,11 @@ def _get_local_memory(
         }
         if on_progress is None:
             # Direct library callers keep the core factory's established one-shot path.
-            memory = create_lite_memory(
-                **create_kwargs,
-                auto_download_models=False,
-            )
+            with _missing_model_names_setup():
+                memory = create_lite_memory(
+                    **create_kwargs,
+                    auto_download_models=False,
+                )
         else:
             # The daemon owns the interactive startup surface. Split core's combined
             # prerequisite check into timed steps, then construct from the verified
@@ -540,20 +561,26 @@ def _get_local_memory(
                 _require_embedding_model,
             )
 
-            _run_startup_warmups(
-                on_progress,
-                lambda: _require_spacy_model(cfg.spacy_model),
-                lambda: _require_embedding_model(allow_download=False),
-            )
-            memory = _timed_startup_step(
-                on_progress,
-                "Loading the spaCy language model and opening saved memories",
-                "Language model and saved memories ready",
-                lambda: create_lite_memory(
-                    **create_kwargs,
-                    auto_download_models=False,
-                ),
-            )
+            # Each check runs in its own thread and both may fail, so each is wrapped.
+            def check_spacy() -> None:
+                with _missing_model_names_setup():
+                    _require_spacy_model(cfg.spacy_model)
+
+            def check_embedding() -> None:
+                with _missing_model_names_setup():
+                    _require_embedding_model(allow_download=False)
+
+            _run_startup_warmups(on_progress, check_spacy, check_embedding)
+            with _missing_model_names_setup():
+                memory = _timed_startup_step(
+                    on_progress,
+                    "Loading the spaCy language model and opening saved memories",
+                    "Language model and saved memories ready",
+                    lambda: create_lite_memory(
+                        **create_kwargs,
+                        auto_download_models=False,
+                    ),
+                )
         # HOOK-CONSUMER-WARMUP-STORE-GATE-FU-1: a store finished after shutdown began is
         # never published. No other thread holds it yet, so this one closes it.
         with _store_gate:
@@ -1178,6 +1205,9 @@ _ALLOWED = frozenset(
         "metadata_filter",
         "include_reference",
         "memory_types",
+        # PACKS-TYPE-INHERITANCE-1: memory_type matches one type, never its declared
+        # child types. Core and the hosted search request both take it.
+        "exact_type",
     }
 )
 

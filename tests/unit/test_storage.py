@@ -496,12 +496,57 @@ def test_missing_embedding_startup_preserves_setup_error(
             storage._get_local_memory(
                 on_progress=(lambda line: None) if progress else None
             )
-    assert str(caught.value) == str(expected.value)
-    assert "Run sm setup" in str(caught.value)
+    # Core's text names its own command since BUG-LITE-FIRST-INSTALL-EDGES-1, so the
+    # wrapper puts `sm setup` first and keeps core's text whole after it.
+    assert str(caught.value) == f"{storage._MODEL_SETUP_HINT} {expected.value}"
+    assert str(caught.value).startswith("Run sm setup")
     resolve.assert_called_once_with(
         service.local_model_name(), allow_download=False, backend="onnx"
     )
     assert storage._memory is None
+
+
+@pytest.mark.parametrize("progress", [False, True])
+def test_missing_spacy_startup_names_setup(tmp_path, monkeypatch, progress):
+    """The configured spaCy model has the same gap: core's command never installs it."""
+    from smartmemory.errors import MissingModelError
+    from smartmemory_app import storage
+    from smartmemory_app.config import SmartMemoryConfig
+
+    monkeypatch.setenv("SMARTMEMORY_EMBEDDING_PROVIDER", "local")
+    with (
+        patch(
+            "smartmemory_app.storage.load_config",
+            return_value=SmartMemoryConfig(mode="local", spacy_model="en_core_web_md"),
+        ),
+        patch("smartmemory_app.storage._resolve_data_dir", return_value=tmp_path),
+        patch("spacy.util.is_package", return_value=False),
+        patch("smartmemory.tools.factory._require_embedding_model"),
+        pytest.raises(MissingModelError) as caught,
+    ):
+        storage._get_local_memory(on_progress=(lambda line: None) if progress else None)
+    assert str(caught.value).startswith("Run sm setup")
+    assert str(caught.value).count("Run sm setup") == 1
+    assert "en_core_web_md" in str(caught.value)
+    assert storage._memory is None
+
+
+def test_capture_worker_missing_model_names_setup(tmp_path, monkeypatch):
+    """The transcript worker opens its own store, so it needs the same hint."""
+    from smartmemory.errors import MissingModelError
+    from smartmemory_app import capture_worker, storage
+
+    monkeypatch.setenv("SMARTMEMORY_EMBEDDING_PROVIDER", "local")
+    monkeypatch.setenv("SMARTMEMORY_DATA_DIR", str(tmp_path))
+    with (
+        patch(
+            "smartmemory.tools.factory.create_lite_memory",
+            side_effect=MissingModelError("core text"),
+        ),
+        pytest.raises(MissingModelError) as caught,
+    ):
+        capture_worker._memory()
+    assert str(caught.value) == f"{storage._MODEL_SETUP_HINT} core text"
 
 
 @pytest.mark.parametrize("grouped", [False, True])
