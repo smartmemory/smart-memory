@@ -60,19 +60,35 @@ def test_real_store_lesson_import_and_fresh_hooks(
         )
 
     monkeypatch.setattr("smartmemory.plugins.extractors.reasoning.call_llm", llm)
+
+    def no_lifecycle_call(**kwargs):
+        raise AssertionError("no earlier lesson exists, so nothing to classify")
+
+    # Patched before the shared call_llm below, so this module never binds that stub.
+    monkeypatch.setattr("smartmemory_app.lesson_lifecycle.call_llm", no_lifecycle_call)
+    summary_prompts = []
+
+    def chunk_summary(**kwargs):
+        summary_prompts.append(kwargs["system_prompt"])
+        return None, "The session added refunds and read the clearing contract."
+
+    # Core's admission makes its own summary call under the same per-source opt-in.
+    monkeypatch.setattr("smartmemory.utils.llm.call_llm", chunk_summary)
     fixture = Path(__file__).parents[1] / "fixtures/session_final_lesson.jsonl"
     queue.enqueue("nordbank-session", str(fixture), "nordbank", "/tmp/nordbank")
     capture_worker.run()
     receipt = queue.jobs()[-1]
     assert receipt["status"] == "done"
     assert "degradation" not in receipt, receipt
+    assert summary_prompts
+    assert all(p.startswith("Summarize this conversation") for p in summary_prompts)
     mem = make_memory()
     try:
         lesson_id = receipt["lesson_ids"][0]
         item = mem.get(lesson_id)
         assert item.origin == ORIGIN
         assert item.derived_from in receipt["item_ids"]
-        assert item.metadata["workspace_id"] == "nordbank"
+        assert item.metadata["project_workspace"] == "nordbank"
         assert item.metadata["turn_range"] == [17, 18]
         assert item.metadata["transcript_path"] == str(fixture)
         assert item.metadata["session_id"] == "nordbank-session"
@@ -177,18 +193,41 @@ def test_three_session_lifecycle_and_fresh_injection(
             lambda **kw: (None, json.dumps([dict(type="conclusion", content=content)])),
         )
 
+        change = dict(
+            change_id="C1",
+            evidence_turn="T0",
+            evidence=evidence,
+            old_rule=contents[index - 1],
+            new_rule_or_null=content if index == 1 else None,
+            kind="replace" if index == 1 else "withdraw",
+        )
+        requests = []
+
         def classify(**kwargs):
-            pairs = json.loads(kwargs["user_content"])["pairs"]
-            assert any(p["old_id"] == old_id for p in pairs)
+            """Answer both calls: changes from the session alone, then the pair match."""
+            payload = json.loads(kwargs["user_content"])
+            requests.append(payload)
+            if len(requests) == 1:
+                assert payload == {
+                    "SESSION_ONLY_QUOTABLE_SOURCE": [
+                        dict(turn_id="T0", role="user", content=evidence)
+                    ]
+                }
+                return None, json.dumps([change])
+            assert set(payload) == {"VERIFIED_CHANGES", "COMPARISON_NOT_QUOTABLE"}
+            assert payload["VERIFIED_CHANGES"] == [change]
+            comparison = payload["COMPARISON_NOT_QUOTABLE"]
+            assert comparison["lessons"] == [content]
+            assert any(p["old_id"] == old_id for p in comparison["pairs"])
             return None, json.dumps(
                 [
                     dict(
                         lesson=0,
                         old_id=old_id,
-                        relation="supersedes" if index == 1 else "retracts",
-                        evidence=evidence,
+                        change_id="C1",
                         reason="Explicit session rule change",
-                        explicit=True,
+                        primary=True,
+                        replaced_rule=change["old_rule"],
                     )
                 ]
             )
@@ -209,6 +248,8 @@ def test_three_session_lifecycle_and_fresh_injection(
                 [],
             )
             assert "degradation" not in receipt, receipt
+            assert len(requests) == (0 if index == 0 else 2)
+            assert receipt["lifecycle_unverified_claims"] == 0
             receipts.append(receipt)
             if index == 0:
                 old_id = receipt["lesson_ids"][0]
