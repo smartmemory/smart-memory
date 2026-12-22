@@ -23,6 +23,8 @@ from typing import Any, Iterable
 from smartmemory.models.read_status import READ_STATUS_KEY, read_status_of
 from smartmemory.refusal_logging import refusal_logged, refusal_text
 
+from smartmemory_app.workspace_tag import row_workspace
+
 log = logging.getLogger(__name__)
 
 DEFAULT_TRACE_PATH = Path(
@@ -79,6 +81,12 @@ def _item_to_recall_dict(item: Any) -> dict:
     ):
         if raw.get(key) is not None:
             metadata[key] = raw[key]
+    # The project workspace in one place for every reader: the tag, else a row stored in the old form.
+    metadata["workspace_id"] = row_workspace(
+        raw, metadata, metadata.get("context_snapshot")
+    )
+    if metadata["workspace_id"] is None:
+        del metadata["workspace_id"]
     status = _carrier_of(item, raw)
     out = {
         "item_id": raw.get("item_id") or raw.get("id") or raw.get("decision_id"),

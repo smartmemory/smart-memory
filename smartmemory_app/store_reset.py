@@ -8,6 +8,8 @@ from pathlib import Path
 import psutil
 from filelock import FileLock, Timeout
 
+from smartmemory_app.capture_reset import CaptureBusy, captures_idle, remove_captures
+
 log = logging.getLogger(__name__)
 _PATTERNS = (
     "*.db",
@@ -167,7 +169,7 @@ def preflight_store_reset(data_path: Path) -> None:
 
 
 def remove_store_files(data_path: Path) -> int:
-    """Acquire maintenance ownership, preflight all files, then remove them."""
+    """Acquire maintenance ownership, preflight all files, then remove them and every waiting capture."""
     from smartmemory_app.mirror_state import MirrorState
 
     data_path = data_path.expanduser().resolve()
@@ -178,6 +180,7 @@ def remove_store_files(data_path: Path) -> int:
             mirror.apply(),
             FileLock(data_path / ".write.lock", timeout=0),
             FileLock(data_path / ".worker.lock", timeout=0),
+            captures_idle(data_path),
         ):
             mirror.mark_recovery_required()
             files = _store_files(data_path)
@@ -205,7 +208,9 @@ def remove_store_files(data_path: Path) -> int:
                 raise RuntimeError(
                     f"Clear incomplete: retained {', '.join(remaining)}. Run smartmemory stop first."
                 )
-            return len(files)
+            return len(files) + remove_captures(data_path)
+    except CaptureBusy as exc:
+        raise _refusal(str(exc)) from exc
     except Timeout as exc:
         raise _refusal("live daemon or worker holds maintenance ownership") from exc
 

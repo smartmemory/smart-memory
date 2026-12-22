@@ -93,7 +93,7 @@ def test_lesson_created_and_rerun_idempotent(lesson_env):
     assert kwargs["origin"] == ORIGIN
     assert kwargs["evidence_ids"] == ["chunk-1"]
     assert kwargs["context_snapshot"]["turn_range"] == [17, 18]
-    assert kwargs["context_snapshot"]["workspace_id"] == "ws-test"
+    assert kwargs["context_snapshot"]["project_workspace"] == "ws-test"
     capture_worker.import_capture(job)
     assert mem.add_decision.call_count == 1
     # Growth/recovery without a matching receipt also preserves session identity.

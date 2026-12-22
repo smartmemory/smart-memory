@@ -4360,6 +4360,8 @@ def _restart_after_clear() -> None:
 def clear_cmd(yes: bool = False) -> None:
     """Delete all local memories and reset the vector index.
 
+    Captures still waiting to be saved (queued, held or failed) are deleted too.
+
     Stops a running daemon and its worker first, then restarts them.
     """
     require_local("sm clear")
