@@ -2,6 +2,13 @@
 
 - docs: the README no longer lists `TemporalAgingEvolver`. The core release that removes it ignores its name in old settings with one warning, and notes it already wrote stay readable.
 
+## Unreleased - Project labels hold on edge paths (BUG-LITE-WORKSPACE-TAG-SAVE-REFUSED-1, 2026-12-22)
+
+- fix: in local mode a save whose workspace is named `local` or looks like a store identity (`lite_…`) keeps that label. Before, it was dropped and the note showed in every project.
+- fix: a delete that fails leaves an older note in its project.
+- fix: a note or decision that replaces another (`sm decide --replace` too) keeps the old one's project, unless the replacement names its own (logged).
+- fix: `search("*", exact_type=False)` lists everything again instead of stopping at `top_k`.
+
 ## Unreleased - Local saves with a workspace are stored again (BUG-LITE-WORKSPACE-TAG-SAVE-REFUSED-1, 2026-12-22)
 
 - fix: in local mode every save that carried a workspace was refused since core 2.0.2: session captures from hooks, `/memory/ingest` with `workspace_id` or `cwd`, `sm add` with a pinned workspace, and transcript captures. The project workspace is now its own label (`project_workspace`), no longer core's ownership stamp, so these saves are stored and recall keeps workspaces apart. Answers still show it as `metadata.workspace_id`.
