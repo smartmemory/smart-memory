@@ -2,7 +2,7 @@
 
 Everything runs on this machine against the local daemon. The connector and the runner contract (checkpoint per record,
 content-hash dedupe, deletion after two complete snapshots) live in ``smartmemory_connectors``; this module only supplies the
-sink (the daemon's ``/ingest`` and ``DELETE /{id}``), the PDF text extractor and the state-file location.
+sink (the daemon's ``/memory/ingest`` and ``DELETE /memory/{id}``), the PDF text extractor and the state-file location.
 
 ``smartmemory-connectors`` is imported lazily: the wrapper does not depend on it yet (optional extra ``folders``).
 """
@@ -70,8 +70,6 @@ class DaemonSink:
     def write(self, record: Any, prior_item_id: str | None) -> Any:
         from smartmemory_connectors.local_runner import SinkResult
 
-        if prior_item_id:  # the daemon has no update-by-key: replace = delete the old item, then ingest (DIST-OBSIDIAN-LITE-1)
-            self._delete(prior_item_id)
         props = {
             "source_path": record.source_path,
             "record_key": record.record_key,
@@ -84,7 +82,7 @@ class DaemonSink:
         }
         out = self._request(
             "POST",
-            "/ingest",
+            "/memory/ingest",
             json={
                 "content": record.text,
                 "memory_type": "episodic",
@@ -94,9 +92,22 @@ class DaemonSink:
         )
         if not isinstance(out, dict) or not out.get("item_id"):
             raise FolderSyncError("The daemon did not accept the record.")
-        return SinkResult(
-            str(out["item_id"]), "replaced" if prior_item_id else "created"
-        )
+        item_id = str(out["item_id"])
+        # The daemon has no update-by-key (DIST-OBSIDIAN-LITE-1): the old item goes only after the new one is saved.
+        if prior_item_id and prior_item_id != item_id:
+            self._replace_old(prior_item_id, item_id)
+        return SinkResult(item_id, "replaced" if prior_item_id else "created")
+
+    def _replace_old(self, prior_item_id: str, item_id: str) -> None:
+        try:
+            self._delete(prior_item_id)
+        except FolderSyncError:
+            # The checkpoint still names the old item, so a retry would save this one again: take it back out.
+            try:
+                self._delete(item_id)
+            except FolderSyncError:
+                log.warning("Folder sync could not remove a replaced note or its new copy: both stay in memory")
+            raise
 
     def archive(self, item_id: str, reason: str) -> None:
         # Core's archive() only sets metadata and recall does not filter on it (design-v2 Q4, unproven), so the local sink
@@ -107,7 +118,7 @@ class DaemonSink:
         import click
 
         try:
-            out = self._request("DELETE", f"/{item_id}")
+            out = self._request("DELETE", f"/memory/{item_id}")
         except click.ClickException as exc:
             if "not found" in str(exc.message).lower():
                 return

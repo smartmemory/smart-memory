@@ -2,6 +2,10 @@
 
 - fix: `LICENSE` names Regression Analytics LLC as copyright holder, distributor and licensor, and is now version 1.1. No other term changed.
 
+## Unreleased - `sm folder sync` imports files (BUG-LITE-CLI-UNINSTALL-SYNC-DECIDE-1)
+
+- fix: folder sync uses the paths the app serves (`/memory/ingest`, `/memory/{id}`), and removes the old note only after the new one is saved.
+
 ## Unreleased - `sm uninstall` asks before deleting memories (BUG-LITE-CLI-UNINSTALL-SYNC-DECIDE-1)
 
 - fix: uninstall asks before deleting memories. With no terminal to ask on, it keeps them and says where they are. `--delete-data` deletes without asking, `--keep-data` keeps.

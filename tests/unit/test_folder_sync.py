@@ -14,22 +14,40 @@ class FakeDaemon:
 
     def __init__(self):
         self.items, self.calls, self.down, self.n = {}, [], False, 0
+        self.refuse_save = self.refuse_delete = False
 
     def __call__(self, method, path, **kw):
         self.calls.append((method, path))
+        _assert_served(method, path)
         if self.down:
             return None
-        if method == "POST" and path == "/ingest":
+        import click
+
+        if method == "POST" and path == "/memory/ingest":
+            if self.refuse_save:
+                raise click.ClickException("save refused")
             self.n += 1
             self.items[f"m{self.n}"] = kw["json"]
             return {"item_id": f"m{self.n}"}
         if method == "DELETE":
-            import click
-
-            if self.items.pop(path[1:], None) is None:
+            item_id = path.removeprefix("/memory/")
+            if self.refuse_delete and item_id == "m1":
+                raise click.ClickException("delete refused")
+            if self.items.pop(item_id, None) is None:
                 raise click.ClickException("Memory not found")
             return {}
         raise AssertionError((method, path))
+
+
+def _assert_served(method, path):
+    """The path must be one the app serves: the local API is mounted at /memory (viewer_server)."""
+    from starlette.routing import Match
+
+    from smartmemory_app.local_api import api
+
+    assert path.startswith("/memory/"), (method, path)
+    scope = {"type": "http", "method": method, "path": path.removeprefix("/memory"), "root_path": ""}
+    assert any(route.matches(scope)[0] == Match.FULL for route in api.routes), (method, path)
 
 
 @pytest.fixture
@@ -64,7 +82,7 @@ def test_create_unchanged_replace_and_remove(env):
     (root / "a.md").write_text("alpha changed\n")
     r = run(env, reconcile_every=0)
     assert r.replaced == 1 and len(daemon.items) == 2
-    assert ("DELETE", "/m1") in daemon.calls
+    assert ("DELETE", "/memory/m1") in daemon.calls
     (root / "b.md").unlink()
     assert run(env, reconcile_every=0).archived == 0
     assert run(env, reconcile_every=0).archived == 1 and len(daemon.items) == 1
@@ -116,3 +134,25 @@ def test_cli_prints_a_summary_and_exits_nonzero_on_failures(env, monkeypatch):
     (root / "b.md").write_text("beta\n")
     res = CliRunner().invoke(cli_mod.cli, ["folder", "sync", str(root)])
     assert res.exit_code == 1 and "failed 1" in res.output
+
+
+def test_a_failed_save_keeps_the_old_note(env):
+    root, daemon, _ = env
+    (root / "a.md").write_text("alpha\n")
+    run(env)
+    (root / "a.md").write_text("alpha changed\n")
+    daemon.refuse_save = True
+    assert run(env).failed == 1
+    assert list(daemon.items) == ["m1"]
+    daemon.refuse_save = False
+    assert run(env).replaced == 1 and list(daemon.items) == ["m2"]
+
+
+def test_a_failed_removal_of_the_old_note_leaves_no_duplicate(env):
+    root, daemon, _ = env
+    (root / "a.md").write_text("alpha\n")
+    run(env)
+    (root / "a.md").write_text("alpha changed\n")
+    daemon.refuse_delete = True
+    assert run(env).failed == 1
+    assert list(daemon.items) == ["m1"]
