@@ -1,3 +1,7 @@
+## Unreleased - The Lite Runtime License names the company (RUNTIME-LICENSE-LEGAL-NAME-1, 2026-12-22)
+
+- fix: `LICENSE` names Regression Analytics LLC as copyright holder, distributor and licensor, and is now version 1.1. No other term changed.
+
 ## Unreleased - code bundle --renames-base (CODE-PINS-FINGERPRINT-1)
 
 - feat: `smartmemory code bundle --renames-base <commit>` records git's file renames since that commit in the snapshot (`renames`, `renames_base`). Snapshots from a core with CODE-PINS-FINGERPRINT-1 also carry `fingerprint_scheme` and a body fingerprint and signature on each entity. Without the option the command behaves as before.
