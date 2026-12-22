@@ -1153,25 +1153,67 @@ def _setup_tool_config(tool: str) -> None:
     "--keep-data",
     is_flag=True,
     default=False,
-    help="Keep ~/.smartmemory/ data directory (memories, patterns). Config is still removed.",
+    help="Keep the data directory (memories, patterns) without asking. Config is still removed.",
 )
-def uninstall(keep_data: bool) -> None:
-    """Remove SmartMemory hooks, skills, launchd plist, config, and optionally data."""
+@click.option(
+    "--delete-data",
+    is_flag=True,
+    default=False,
+    help="Delete all local memories without asking.",
+)
+def uninstall(keep_data: bool, delete_data: bool) -> None:
+    """Remove SmartMemory hooks, skills, launchd plist and config. Asks before deleting memories."""
+    if keep_data and delete_data:
+        raise click.UsageError("--keep-data and --delete-data cannot be combined.")
+    from smartmemory_app.uninstall_data import data_dirs
+
+    # Resolved and asked first: the config file that names the folder is removed below.
+    dirs = data_dirs(DATA_DIR)
+    delete = _confirm_data_delete(dirs, keep_data=keep_data, delete_data=delete_data)
     # Stop daemon before removing anything
     try:
         from smartmemory_app.daemon import stop_daemon
 
         stop_daemon()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(
+            "Uninstall could not stop SmartMemory, it may still be running: %s", exc
+        )
     _uninstall_launchd_plist()
     _deregister_hooks()
     _remove_hooks()
     _remove_skills()
     _remove_config_file()
-    if not keep_data:
-        _remove_data_dir()
+    if delete:
+        _remove_data_dirs(dirs)
+    else:
+        for data_dir in dirs:
+            click.echo(f"Kept your memories in {data_dir}")
     click.echo("SmartMemory removed. Restart Claude Code to deactivate hooks.")
+
+
+def _can_ask() -> bool:
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
+def _confirm_data_delete(
+    dirs: list[Path], *, keep_data: bool, delete_data: bool
+) -> bool:
+    """Whether to delete memories: the flags decide, else ask on a terminal, else keep."""
+    if keep_data or not dirs:
+        return False
+    if delete_data:
+        return True
+    if not _can_ask():
+        click.echo(
+            "No terminal to ask on, so memories are kept. To delete them use --delete-data."
+        )
+        return False
+    where = " and ".join(str(path) for path in dirs)
+    return click.confirm(
+        f"This can also delete all local memories in {where}. Delete them?",
+        default=False,
+    )
 
 
 # ── Install helpers ───────────────────────────────────────────────────────────
@@ -1866,12 +1908,11 @@ def _remove_config_file() -> None:
         click.echo(f"Removed config file: {path}")
 
 
-def _remove_data_dir() -> None:
-    raw = os.environ.get("SMARTMEMORY_DATA_DIR")
-    data_dir = Path(raw) if raw else DATA_DIR
-    if data_dir.exists():
-        shutil.rmtree(data_dir)
-        click.echo(f"Removed data directory: {data_dir}")
+def _remove_data_dirs(dirs: list[Path]) -> None:
+    from smartmemory_app.uninstall_data import remove_own_files
+
+    for data_dir in dirs:
+        remove_own_files(data_dir, default_dir=DATA_DIR)
 
 
 if __name__ == "__main__":

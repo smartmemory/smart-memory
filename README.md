@@ -278,7 +278,8 @@ smartmemory setup --mode local         # Skip questionnaire, set local mode
 smartmemory setup --mode remote --api-url https://your-service.example  # SMARTMEMORY_API_KEY in env
 smartmemory setup --for cursor         # Configure for Cursor instead of Claude Code
 smartmemory server                     # Start MCP server (called by MCP clients)
-smartmemory uninstall                  # Remove hooks, skills, plist, and data
+smartmemory uninstall                  # Remove hooks, skills, plist; asks before deleting memories
+smartmemory uninstall --delete-data    # Also delete memories without asking
 smartmemory uninstall --keep-data      # Remove hooks/plist but keep memories
 ```
 

@@ -2,6 +2,19 @@
 
 - fix: `LICENSE` names Regression Analytics LLC as copyright holder, distributor and licensor, and is now version 1.1. No other term changed.
 
+## Unreleased - `sm decide --replace` and `--keep-both` work in local mode (BUG-LITE-CLI-UNINSTALL-SYNC-DECIDE-1)
+
+- fix: the local create honors `conflict_choices` (`replace` retires the named rule, `keep_both` records the scope) instead of dropping it. An unknown field in the request is refused (422). Local mode still runs no conflict check of its own.
+
+## Unreleased - `sm folder sync` imports files (BUG-LITE-CLI-UNINSTALL-SYNC-DECIDE-1)
+
+- fix: folder sync uses the paths the app serves (`/memory/ingest`, `/memory/{id}`), and removes the old note only after the new one is saved.
+
+## Unreleased - `sm uninstall` asks before deleting memories (BUG-LITE-CLI-UNINSTALL-SYNC-DECIDE-1)
+
+- fix: uninstall asks before deleting memories. With no terminal to ask on, it keeps them and says where they are. `--delete-data` deletes without asking, `--keep-data` keeps.
+- fix: only SmartMemory's own files are removed from the data folder, other files stay. A folder set only in the config file is now handled.
+
 ## Unreleased - code bundle --renames-base (CODE-PINS-FINGERPRINT-1)
 
 - feat: `smartmemory code bundle --renames-base <commit>` records git's file renames since that commit in the snapshot (`renames`, `renames_base`). Snapshots from a core with CODE-PINS-FINGERPRINT-1 also carry `fingerprint_scheme` and a body fingerprint and signature on each entity. Without the option the command behaves as before.
