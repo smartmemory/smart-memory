@@ -123,17 +123,18 @@ def test_deregister_hooks_preserves_other_hooks(tmp_path):
     )
 
 
-def test_remove_data_dir_honours_env_var(tmp_path, monkeypatch):
-    """_remove_data_dir() removes the SMARTMEMORY_DATA_DIR path, not the default."""
+def test_remove_data_dirs_honours_env_var(tmp_path, monkeypatch):
+    """Uninstall handles the SMARTMEMORY_DATA_DIR path, not the default."""
     custom_dir = tmp_path / "custom"
     custom_dir.mkdir()
     (custom_dir / "memory.db").touch()
     monkeypatch.setenv("SMARTMEMORY_DATA_DIR", str(custom_dir))
 
     with patch("smartmemory_app.setup.DATA_DIR", tmp_path / "default"):
-        from smartmemory_app.setup import _remove_data_dir
+        from smartmemory_app.setup import _remove_data_dirs
+        from smartmemory_app.uninstall_data import data_dirs
 
-        _remove_data_dir()
+        _remove_data_dirs(data_dirs(tmp_path / "default"))
 
     assert not custom_dir.exists(), "SMARTMEMORY_DATA_DIR must be removed"
 

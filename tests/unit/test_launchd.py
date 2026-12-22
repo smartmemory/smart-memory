@@ -384,7 +384,7 @@ class TestUninstallCommand:
         config_file.write_text('[smartmemory]\nmode = "remote"\n')
         data_dir.mkdir()
 
-        result = self._invoke(tmp_path, monkeypatch)
+        result = self._invoke(tmp_path, monkeypatch, "--delete-data")
 
         assert result.exit_code == 0, result.output
         assert not config_file.exists()
