@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed: every Lite command warned that the project had not reviewed `SMARTMEMORY_BILLING_MODE`, a value SmartMemory sets itself. The value `local` is no longer reported, asked about or listed by `sm doctor` and `sm env`. A stored `ignore` for it now leaves the mode `local`. Any other value you set is reported as before.
+
 ## 2.0.28.post1
 
 - Fixed: on a new install, `sm setup --mode local` stopped with `Embedding model could not be loaded: 'tokenizers.Tokenizer' object has no attribute 'enable_truncation'`. `tokenizers` 1.0.0, published on 15 December 2026, removed that call. This release requires `tokenizers>=0.15,<1`, and upgrading to it replaces a 1.x already installed.

@@ -8,7 +8,8 @@ an override value. See ``env_sources`` for the layout.
 
 Effect, applied to ``os.environ`` once per process before settings resolve:
 
-- ``ignore``: the variable is removed, so this project behaves as if it were unset.
+- ``ignore``: the variable is removed, so this project behaves as if it were unset
+  (a name SmartMemory binds itself goes back to the bound value).
 - ``override``: the stored project value replaces the shell value.
 - ``use``: nothing changes, the question is just not asked again.
 
@@ -95,7 +96,7 @@ def apply_project_env(
     """
     environ = os.environ if environ is None else environ
     if environ is os.environ:
-        env_sources.record_pre_pin_names(list(environ))
+        env_sources.record_pre_pin_names(env_sources.inherited_names(environ))
     raw = read_config_table(path or _config_file())
     if not raw.get("projects"):
         return {}
@@ -108,7 +109,7 @@ def apply_project_env(
         if not name.startswith(env_sources.PREFIX) or name == CHECK_SWITCH:
             continue
         if decision == "ignore":
-            if environ.pop(name, None) is not None:
+            if _unset_inherited(environ, name):
                 changed[name] = "ignore"
         elif decision == "override":
             value = values.get(name)
@@ -124,6 +125,23 @@ def apply_project_env(
     if changed:
         log.info("Project env decisions applied: %s", sorted(changed.items()))
     return changed
+
+
+def _unset_inherited(environ, name: str) -> bool:
+    """Remove an inherited ``name``. True when something changed.
+
+    SmartMemory's own binding stays. A name it binds goes back to that value rather
+    than to unset: entries bind before decisions apply, and core reads an unset
+    billing mode as ``enforce``.
+    """
+    value = environ.get(name)
+    if value is None or env_sources.is_own_binding(name, value):
+        return False
+    if name in env_sources.OWN_BINDINGS:
+        environ[name] = env_sources.OWN_BINDINGS[name]
+    else:
+        del environ[name]
+    return True
 
 
 def ensure_applied() -> None:

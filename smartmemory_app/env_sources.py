@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Mapping
 
 import click
+from smartmemory.billing.mode import BILLING_MODE_ENV, BillingMode
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +63,23 @@ class InheritedVar:
     decision: str | None  # "use" | "ignore" | "override" | None (undecided)
 
 
+# What every Lite entry binds itself (``billing_mode.bind_lite_billing_mode``).
+# It reaches child processes too, so it is told apart by value, not by process.
+OWN_BINDINGS = {BILLING_MODE_ENV: BillingMode.LOCAL.value}
+
+
+def is_own_binding(name: str, value: str | None) -> bool:
+    """True when ``name`` holds the value SmartMemory binds itself: not an inherited setting."""
+    return value is not None and OWN_BINDINGS.get(name) == value
+
+
+def inherited_names(environ: Mapping[str, str]) -> list[str]:
+    """The SMARTMEMORY_* settings in ``environ`` that SmartMemory did not bind itself."""
+    return [
+        n for n, v in environ.items() if _is_setting(n) and not is_own_binding(n, v)
+    ]
+
+
 def record_pre_pin_names(names) -> None:
     """Remember which SMARTMEMORY_* names the process inherited (env_pin calls this)."""
     global _pre_pin_names
@@ -90,11 +108,11 @@ def inherited_vars(
         names = (
             set(_pre_pin_names)
             if _pre_pin_names is not None
-            else {n for n in os.environ if _is_setting(n)}
+            else set(inherited_names(os.environ))
         )
         env: Mapping[str, str] = os.environ
     else:
-        names = {n for n in environ if _is_setting(n)}
+        names = set(inherited_names(environ))
         env = environ
     if not names:
         return []
