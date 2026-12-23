@@ -1,4 +1,4 @@
-# SETUP-FRESH-CI-1: install the built CLI into a clean venv like a new user and prove it works.
+# Install the built CLI into a clean venv like a new user and prove it works.
 # No secrets. The remote arm talks to a fake server on 127.0.0.1, never to api.smartmemory.ai.
 name: Fresh install check
 
@@ -10,12 +10,38 @@ on:
         required: false
         type: string
         default: ''
+      wrapper_version:
+        description: 'Install/upgrade check: wrapper version built from sha (empty = skip that job)'
+        required: false
+        type: string
+        default: ''
+      core_version:
+        description: 'Install/upgrade check: smartmemory-core version'
+        required: false
+        type: string
+        default: ''
+      mcp_version:
+        description: 'Install/upgrade check: smartmemory-mcp version, downloaded from PyPI'
+        required: false
+        type: string
+        default: ''
+      upgrade_from:
+        description: 'Install/upgrade check: published wrapper version to upgrade from'
+        required: false
+        type: string
+        default: ''
+      published_version:
+        description: 'Published check: the version `pip install smartmemory` must bring today (empty = skip that job)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
+# Runs for different commits do not cancel each other.
 concurrency:
-  group: fresh-install-${{ github.ref }}
+  group: fresh-install-${{ github.ref }}-${{ inputs.sha || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -28,10 +54,19 @@ jobs:
         python-version: ["3.12"] # add "3.11" for the oldest supported Python
 
     steps:
-      - name: Checkout code
+      # The check script comes from the ref the workflow was started on; only the wheel comes from `sha`.
+      - name: Checkout the check script
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          path: tool
+          persist-credentials: false
+
+      - name: Checkout the commit to build
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           ref: ${{ inputs.sha || github.sha }}
+          path: src
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4
@@ -44,15 +79,81 @@ jobs:
       - name: Build package
         run: |
           set -euo pipefail
-          rm -rf dist/ build/ ./*.egg-info
-          python -m build
+          python -m build --outdir "$RUNNER_TEMP/dist" src
 
       - name: Fresh install check
         run: |
           set -euo pipefail
-          wheels=(./dist/smartmemory-*.whl)
+          wheels=("$RUNNER_TEMP"/dist/smartmemory-*.whl)
           [ "${#wheels[@]}" -eq 1 ] || { echo "::error::expected one wheel, got ${wheels[*]}"; exit 1; }
-          python scripts/fresh_install_check.py \
+          (cd "$RUNNER_TEMP/dist" && sha256sum -- *.whl)
+          python tool/scripts/fresh_install_check.py \
             --wheel "${wheels[0]}" \
             --python "${{ matrix.python-version }}" \
             --workdir "$RUNNER_TEMP"
+
+  # Plain install and upgrade on a clean machine, each with a real save and search.
+  # The script comes from the ref the workflow was started on; only the wrapper wheel comes from `sha`.
+  install-upgrade:
+    if: ${{ inputs.wrapper_version != '' }}
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      SHA: ${{ inputs.sha }}
+      WRAPPER_VERSION: ${{ inputs.wrapper_version }}
+      CORE_VERSION: ${{ inputs.core_version }}
+      MCP_VERSION: ${{ inputs.mcp_version }}
+      UPGRADE_FROM: ${{ inputs.upgrade_from }}
+
+    steps:
+      - name: Checkout the check script
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          path: tool
+          persist-credentials: false
+
+      - name: Check the inputs
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40 character commit sha"; exit 1; }
+          bash tool/scripts/check_install.sh --check-inputs
+
+      - name: Checkout the commit to build
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ inputs.sha }}
+          path: src
+          persist-credentials: false
+
+      - name: Build the wrapper wheel and download the MCP wheel
+        run: |
+          set -euo pipefail
+          python -m pip install -q --upgrade pip build
+          python -m build --wheel --outdir "$RUNNER_TEMP/wheels" src
+          python -m pip download -q --no-deps --only-binary=:all: -d "$RUNNER_TEMP/wheels" "smartmemory-mcp==$MCP_VERSION"
+          (cd "$RUNNER_TEMP/wheels" && sha256sum -- *.whl)
+
+      - name: Plain install and upgrade check
+        run: bash tool/scripts/check_install.sh "$RUNNER_TEMP/wheels"
+
+  # What a new user gets from PyPI today, by name. Nothing is built here.
+  published:
+    if: ${{ inputs.published_version != '' }}
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the check script
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install from PyPI, set up, save and find
+        shell: bash
+        env:
+          PUBLISHED_VERSION: ${{ inputs.published_version }}
+        run: bash scripts/check_published.sh "$PUBLISHED_VERSION"

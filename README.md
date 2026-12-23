@@ -781,7 +781,7 @@ PYTHONPATH=. pytest tests/e2e/
 
 ### Fresh-install check (CI)
 
-`.github/workflows/fresh-install.yml` builds the wheel on every wrapper change, installs it into a clean venv with a throwaway `HOME` and no inherited `SMARTMEMORY_*` variables, and runs `scripts/fresh_install_check.py`. The script runs a keyless local setup, `sm doctor`, an add, search and decision round trip, a setup with poisoned `SMARTMEMORY_*` variables, and a remote-mode setup against a fake server on `127.0.0.1`. It prints one `STEP <name> PASS|FAIL|SKIP` line per step and needs no secrets. Run it locally on Linux (on macOS, use a Linux container, because `sm setup` registers a launchd job):
+`.github/workflows/fresh-install.yml` is started by hand. It builds the wheel of the given commit, installs it into a clean venv with a throwaway `HOME` and no inherited `SMARTMEMORY_*` variables, and runs `scripts/fresh_install_check.py` from the ref it was started on. The plain install runs a remote-mode setup against a fake server on `127.0.0.1` (including the save, read, search and delete that setup ends with) and `sm doctor`. When the wheel offers the `lite` extra, the script also checks that the plain install refuses local mode, then installs `smartmemory[lite]`. The local part runs a keyless setup, `sm doctor`, an add, search and decision round trip, and a setup with poisoned `SMARTMEMORY_*` variables. It prints one `STEP <name> PASS|FAIL|SKIP` line per step and needs no secrets. Run it locally on Linux (on macOS, use a Linux container, because `sm setup` registers a launchd job):
 
 ```bash
 python -m build
