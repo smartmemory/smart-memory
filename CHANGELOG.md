@@ -1,3 +1,7 @@
+## Unreleased - A plain install and an upgrade can be checked on a clean machine (LITE-WRAPPER-POST-RELEASE-1, 2026-12-23)
+
+- test: `scripts/check_install.sh` installs a wrapper wheel, and upgrades a published wrapper to it, in a clean Linux container, saving and searching a note each time. The "Fresh install check" workflow has a second job, started by hand, that runs it for a given commit and versions. No runtime change.
+
 ## Unreleased - A wrapper-only post release can be cut (LITE-WRAPPER-POST-RELEASE-1)
 
 - change: `scripts/release.sh` accepts a wrapper version equal to the core pin, or the core pin plus `.postN` (N from 1). It refuses `.devN`, pre-release and `+local` additions, `.post0`, a core pin with `.postN`, and a missing or non-exact core pin. `.github/workflows/publish.yml` still requires equal versions.
