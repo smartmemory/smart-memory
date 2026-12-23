@@ -1,6 +1,7 @@
 ## Unreleased - A wrapper-only post release can be cut (LITE-WRAPPER-POST-RELEASE-1)
 
 - change: `scripts/release.sh` accepts a wrapper version equal to the core pin, or the core pin plus `.postN` (N from 1). It refuses `.devN`, pre-release and `+local` additions, `.post0`, a core pin with `.postN`, and a missing or non-exact core pin. `.github/workflows/publish.yml` still requires equal versions.
+- fix: the release check reads only the headers of the wheel's own METADATA (Name, Version, requirements), so text in the description no longer counts as a dependency. It compares them with `project.dependencies`, takes the core pin in one spelling (`smartmemory-core[extras]==X`, no spaces), refuses a second core requirement under another spelling of the name, and uploads only the wheel it checked.
 
 ## Unreleased - Project labels hold on edge paths (BUG-LITE-WORKSPACE-TAG-SAVE-REFUSED-1, 2026-12-22)
 

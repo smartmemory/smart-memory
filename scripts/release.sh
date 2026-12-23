@@ -71,8 +71,10 @@ if [ "${CHECK_ONLY}" -eq 0 ]; then
 fi
 
 # ---- FAIL-CLOSED guards ---------------------------------------------------------------
-python3 - "${VER}" <<'PY'
-import glob, os, re, sys, zipfile
+CHECKED="$(mktemp)"   # the guards write the one wheel path they validated
+trap 'rm -f "${CHECKED}"' EXIT
+python3 - "${VER}" "${CHECKED}" <<'PY'
+import collections, glob, os, re, sys, tomllib, zipfile
 
 ver = sys.argv[1]
 tars = glob.glob("dist/*.tar.gz")
@@ -90,24 +92,73 @@ w = wheels[0]; base = os.path.basename(w)
 if f"-{ver}-" not in base:
     sys.exit(f"FATAL: {base} does not match pyproject version ({ver}).")
 
+def normalize(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def project_name(requirement):
+    found = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", requirement)
+    return normalize(found[1]) if found else ""
+
+
+def meaning(requirement):
+    """One requirement, independent of how its name, extras and clauses are spelled."""
+    spec, _, marker = requirement.partition(";")
+    found = re.fullmatch(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[([^\]]*)\])?(.*)", spec)
+    if not found:
+        sys.exit(f"FATAL: unreadable requirement: {requirement!r}")
+    extras = sorted(normalize(e.strip()) for e in (found[2] or "").split(",") if e.strip())
+    clauses = sorted(c for c in "".join(found[3].split()).strip("()").split(",") if c)
+    return (normalize(found[1]), tuple(extras), tuple(clauses), "".join(marker.split()).replace('"', "'"))
+
+
+def read_headers(wheel):
+    """(name, raw value) for each header of the wrapper's own METADATA. The description is not read."""
+    path = f"smartmemory-{ver}.dist-info/METADATA"
+    with zipfile.ZipFile(wheel) as z:
+        if z.namelist().count(path) != 1:
+            sys.exit(f"FATAL: {os.path.basename(wheel)} needs exactly one {path}.")
+        lines = re.split(r"\r\n|\r|\n", z.read(path).decode())
+    headers = []
+    for line in lines:
+        if not line:
+            break
+        if line[0] in " \t":
+            if not headers or headers[-1][0] in ("name", "version", "requires-dist"):
+                sys.exit(f"FATAL: folded METADATA header: {line!r}")
+            continue
+        key, colon, value = line.partition(":")
+        if not colon:
+            sys.exit(f"FATAL: unreadable METADATA header: {line!r}")
+        headers.append((key.lower(), value))
+    return headers
+
+
+headers = read_headers(w)
+names = [v.strip() for k, v in headers if k == "name"]
+if [normalize(n) for n in names] != ["smartmemory"]:
+    sys.exit(f"FATAL: {base} METADATA Name is {names}, expected smartmemory.")
+versions = [v.strip() for k, v in headers if k == "version"]
+if versions != [ver]:
+    sys.exit(f"FATAL: {base} METADATA Version is {versions}, expected {ver}.")
+requires = [v for k, v in headers if k == "requires-dist"]
+
 # The wrapper version is the core pin itself, or that pin plus .postN for a wrapper-only
 # fix (a packaging change that ships no new core). Nothing else.
+# The pin has one spelling, the one the build writes: smartmemory-core[extras]==X, no spaces.
 # Extra requirements such as `smartmemory-core[lite]; extra == 'lite'` carry a marker and
 # may be unversioned (the base pin fixes the version) or repeat that same pin.
-meta = next(n for n in zipfile.ZipFile(w).namelist() if n.endswith("METADATA"))
-core = [r for r in (l.split(":", 1)[1].strip() for l in zipfile.ZipFile(w).read(meta).decode().splitlines()
-                    if l.lower().startswith("requires-dist:"))
-        if re.match(r"smartmemory[-_.]core(?![A-Za-z0-9_.-])", r, re.I)]
+core = [r for r in requires if project_name(r) == "smartmemory-core"]
 base_pins = [r for r in core if ";" not in r]
 exact = re.fullmatch(
-    r"smartmemory-core\s*(?:\[[^\]]*\])?\s*==\s*([0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc)[0-9]+)?(?:\.dev[0-9]+)?)",
+    r" (?i:smartmemory-core)(?:\[[A-Za-z0-9_.,-]*\])?==([0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc)[0-9]+)?(?:\.dev[0-9]+)?)",
     base_pins[0] if len(base_pins) == 1 else "",
 )
 if not exact:
     sys.exit(f"FATAL: {base} needs one exact smartmemory-core==X pin without .postN or +local "
-             f"(found: {core}).")
+             f"(found: {[r.strip() for r in core]}).")
 pin = exact[1]
-for extra in (r for r in core if ";" in r):
+for extra in (r.strip() for r in core if ";" in r):
     spec = re.sub(r"^[^\[\s=<>!~;(]+\s*(?:\[[^\]]*\])?", "", extra.split(";")[0]).strip()
     if spec and spec.replace(" ", "") != f"=={pin}":
         sys.exit(f"FATAL: {base} has a second core requirement that disagrees with =={pin}: {extra}")
@@ -116,18 +167,24 @@ if ver != pin and not re.fullmatch(post, ver):
     sys.exit(f"FATAL: {base} version {ver} does not match its core pin smartmemory-core=={pin}. "
              "Wrapper and core versions move in lockstep; only .postN (N from 1) may be added.")
 
-# --check-only can inspect a wheel built before the source pin was bumped.
+# --check-only can inspect a wheel built before the source was changed.
 # Refuse that stale artifact as well as a build that ignored the new exact pin.
-import tomllib
-mcp_pin = next(d for d in tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"]
-               if d.replace(" ", "").startswith("smartmemory-mcp=="))
-requires = [l.split(":", 1)[1].strip().replace(" ", "")
-            for l in zipfile.ZipFile(w).read(meta).decode().splitlines()
-            if l.lower().startswith("requires-dist:")]
-if mcp_pin.replace(" ", "") not in requires:
+declared = tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"]
+mcp_pin = next(d for d in declared if d.replace(" ", "").startswith("smartmemory-mcp=="))
+if mcp_pin.replace(" ", "") not in [r.strip().replace(" ", "") for r in requires]:
     sys.exit(f"FATAL: {base} does not contain the current exact MCP pin {mcp_pin}. "
              "Rebuild the wheel before releasing.")
+built = collections.Counter(
+    m for m in map(meaning, requires) if "extra==" not in m[3]
+)
+source = collections.Counter(map(meaning, declared))
+if built != source:
+    sys.exit(f"FATAL: {base} dependencies differ from project.dependencies. "
+             f"Only in the wheel: {sorted(built - source)}. Only in the source: {sorted(source - built)}. "
+             "Rebuild the wheel before releasing.")
 
+with open(sys.argv[2], "w") as checked:
+    checked.write(w)
 print(f">> guards passed: {base}, no sdist, pins core =={pin}, {mcp_pin}")
 PY
 
@@ -138,5 +195,5 @@ if [ "${DRY_RUN}" -eq 1 ] || [ "${CHECK_ONLY}" -eq 1 ]; then
 fi
 
 echo ">> uploading wheel to PyPI (~/.pypirc token)"
-env -u TWINE_USERNAME -u TWINE_PASSWORD "${TWINE_BIN}" upload --non-interactive dist/*.whl
+env -u TWINE_USERNAME -u TWINE_PASSWORD "${TWINE_BIN}" upload --non-interactive "$(cat "${CHECKED}")"
 echo ">> done: smartmemory ${VER} (wheel only)"
