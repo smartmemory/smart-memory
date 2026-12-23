@@ -72,7 +72,7 @@ fi
 
 # ---- FAIL-CLOSED guards ---------------------------------------------------------------
 python3 - "${VER}" <<'PY'
-import glob, os, sys, zipfile
+import glob, os, re, sys, zipfile
 
 ver = sys.argv[1]
 tars = glob.glob("dist/*.tar.gz")
@@ -90,13 +90,31 @@ w = wheels[0]; base = os.path.basename(w)
 if f"-{ver}-" not in base:
     sys.exit(f"FATAL: {base} does not match pyproject version ({ver}).")
 
-# The wrapper MUST exact-pin core in lockstep — catch a forgotten pin bump.
+# The wrapper version is the core pin itself, or that pin plus .postN for a wrapper-only
+# fix (a packaging change that ships no new core). Nothing else.
+# Extra requirements such as `smartmemory-core[lite]; extra == 'lite'` carry a marker and
+# may be unversioned (the base pin fixes the version) or repeat that same pin.
 meta = next(n for n in zipfile.ZipFile(w).namelist() if n.endswith("METADATA"))
-pins = [l for l in zipfile.ZipFile(w).read(meta).decode().splitlines()
-        if l.lower().startswith("requires-dist: smartmemory-core")]
-if not any(f"=={ver}" in p for p in pins):
-    sys.exit(f"FATAL: {base} does not pin smartmemory-core=={ver} (found: {pins}). "
-             "Wrapper and core versions move in lockstep.")
+core = [r for r in (l.split(":", 1)[1].strip() for l in zipfile.ZipFile(w).read(meta).decode().splitlines()
+                    if l.lower().startswith("requires-dist:"))
+        if re.match(r"smartmemory[-_.]core(?![A-Za-z0-9_.-])", r, re.I)]
+base_pins = [r for r in core if ";" not in r]
+exact = re.fullmatch(
+    r"smartmemory-core\s*(?:\[[^\]]*\])?\s*==\s*([0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc)[0-9]+)?(?:\.dev[0-9]+)?)",
+    base_pins[0] if len(base_pins) == 1 else "",
+)
+if not exact:
+    sys.exit(f"FATAL: {base} needs one exact smartmemory-core==X pin without .postN or +local "
+             f"(found: {core}).")
+pin = exact[1]
+for extra in (r for r in core if ";" in r):
+    spec = re.sub(r"^[^\[\s=<>!~;(]+\s*(?:\[[^\]]*\])?", "", extra.split(";")[0]).strip()
+    if spec and spec.replace(" ", "") != f"=={pin}":
+        sys.exit(f"FATAL: {base} has a second core requirement that disagrees with =={pin}: {extra}")
+post = rf"{re.escape(pin)}\.post[1-9][0-9]*" if re.fullmatch(r"[0-9.]+", pin) else r"(?!)"
+if ver != pin and not re.fullmatch(post, ver):
+    sys.exit(f"FATAL: {base} version {ver} does not match its core pin smartmemory-core=={pin}. "
+             "Wrapper and core versions move in lockstep; only .postN (N from 1) may be added.")
 
 # --check-only can inspect a wheel built before the source pin was bumped.
 # Refuse that stale artifact as well as a build that ignored the new exact pin.
@@ -110,7 +128,7 @@ if mcp_pin.replace(" ", "") not in requires:
     sys.exit(f"FATAL: {base} does not contain the current exact MCP pin {mcp_pin}. "
              "Rebuild the wheel before releasing.")
 
-print(f">> guards passed: {base}, no sdist, pins core =={ver}, {mcp_pin}")
+print(f">> guards passed: {base}, no sdist, pins core =={pin}, {mcp_pin}")
 PY
 
 

@@ -1,3 +1,7 @@
+## Unreleased - A wrapper-only post release can be cut (LITE-WRAPPER-POST-RELEASE-1)
+
+- change: `scripts/release.sh` accepts a wrapper version equal to the core pin, or the core pin plus `.postN` (N from 1). It refuses `.devN`, pre-release and `+local` additions, `.post0`, a core pin with `.postN`, and a missing or non-exact core pin. `.github/workflows/publish.yml` still requires equal versions.
+
 ## Unreleased - Project labels hold on edge paths (BUG-LITE-WORKSPACE-TAG-SAVE-REFUSED-1, 2026-12-22)
 
 - fix: in local mode a save whose workspace is named `local` or looks like a store identity (`lite_…`) keeps that label. Before, it was dropped and the note showed in every project.
