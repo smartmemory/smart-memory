@@ -2,6 +2,7 @@
 
 - Wrapper-only release. MCP pin `smartmemory-mcp==2.0.13`. Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.28` and client range unchanged: a plain install still brings the local engine.
 - `scripts/release.sh` accepts the core pin plus `.postN` (N from 1) as the wrapper version.
+- The release check reads only the headers of the wheel's own METADATA (Name, Version, requirements), so text in the description no longer counts as a dependency. It compares them with `project.dependencies`, takes the core pin in one spelling (`smartmemory-core[extras]==X`, no spaces), refuses a second core requirement under another spelling of the name, and uploads only the wheel it checked.
 
 ## 2.0.28
 

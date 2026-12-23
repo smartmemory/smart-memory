@@ -102,6 +102,7 @@ def _wheel(repo, pin):
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr(
             "smartmemory-1.5.18.dist-info/METADATA",
+            "Name: smartmemory\nVersion: 1.5.18\n"
             f"Requires-Dist: smartmemory-core[lite,wikipedia]==1.5.18\nRequires-Dist: {pin}\n",
         )
     return wheel
@@ -135,7 +136,7 @@ def test_release_checks_the_bumped_pin_in_actual_wheel(release_repo, check_only)
         "data=tomllib.loads(Path('pyproject.toml').read_text())\n"
         "Path('dist').mkdir()\n"
         "with zipfile.ZipFile('dist/smartmemory-1.5.18-py3-none-any.whl','w') as z:\n"
-        "    z.writestr('smartmemory-1.5.18.dist-info/METADATA', ''.join("
+        "    z.writestr('smartmemory-1.5.18.dist-info/METADATA', 'Name: smartmemory\\nVersion: 1.5.18\\n' + ''.join("
         "'Requires-Dist: '+d+'\\n' for d in data['project']['dependencies']))\n"
     )
     uv.chmod(0o755)
