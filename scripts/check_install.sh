@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Plain install of a wrapper wheel, and upgrade from a published wrapper, each proved by a local save and search.
+# Three cases for a wrapper wheel, each proved by a local save and search:
+#   a  plain install of the wheel
+#   b  healthy upgrade: a published wrapper with tokenizers<1 (as installed before tokenizers 1.0), then the wheel
+#   c  repair: a published wrapper as it installs today (tokenizers 1.x, local setup fails), then the wheel
+# All three run; any failure makes the exit status 1. Only case b's old install gets a limit from this script.
 #
 # Run INSIDE a clean throwaway Linux container (python:3.12-slim, outbound network for PyPI
 # and the local models). Never on a Mac: `sm setup` registers a launchd job there.
@@ -82,15 +86,38 @@ install() {  # arm, pip arguments: wheels only
     arm_env "$arm" python -m pip install -q --only-binary=:all: "$@"
 }
 
+mcp_installed() {  # arm: the installed smartmemory-mcp version, or nothing
+    arm_env "$1" python -I -c 'from importlib.metadata import distributions
+print(next((d.version for d in distributions() if (d.metadata["Name"] or "").replace("_", "-") == "smartmemory-mcp"), ""))'
+}
+
+tokenizers_major() {  # arm, wanted major version: print the installed tokenizers version and check it
+    arm_env "$1" python -I - "$2" <<'PY'
+import sys
+from importlib.metadata import version
+got = version("tokenizers")
+print("tokenizers installed:", got)
+sys.exit(0 if got.split(".")[0] == sys.argv[1] else f"FAIL: wanted {sys.argv[1]}.x")
+PY
+}
+
 install_local() {  # arm: both local wheels by path, then prove pip took exactly those files
+    local kept
+    kept="$(mcp_installed "$1")"
+    [ "$kept" = "$MCP" ] || kept=""  # pip leaves an installed MCP of the same version alone
     install "$1" --upgrade --report "$ROOT/$1/report.json" "$NEW_SPEC" "${mcpw[0]}"
-    python3 -I - "$ROOT/$1/report.json" "${new_whl[0]}" "${mcpw[0]}" <<'PY'
+    python3 -I - "$ROOT/$1/report.json" "$kept" "${new_whl[0]}" "${mcpw[0]}" <<'PY'
 import hashlib, json, os, sys
 from urllib.parse import unquote, urlsplit
-report, *wheels = sys.argv[1:]
+report, kept, *wheels = sys.argv[1:]
 items = {i["metadata"]["name"].lower().replace("_", "-"): i["download_info"] for i in json.load(open(report))["install"]}
 for name, wheel in zip(("smartmemory", "smartmemory-mcp"), wheels):
-    info = items.get(name) or sys.exit(f"FAIL: pip's report does not list {name}")
+    info = items.get(name)
+    if info is None and name == "smartmemory-mcp" and kept:
+        print(f"{name} {kept} was already installed, pip kept it")
+        continue
+    if info is None:
+        sys.exit(f"FAIL: pip's report does not list {name}")
     url = urlsplit(info["url"])
     if url.scheme != "file" or os.path.realpath(unquote(url.path)) != os.path.realpath(wheel):
         sys.exit(f"FAIL: {name} came from {info['url']}, not {wheel}")
@@ -149,6 +176,17 @@ setup_local() {  # arm: the answers are coreference, LLM provider, embeddings, s
       local_mode "$1" )
 }
 
+setup_must_fail() {  # arm: local setup must stop on the tokenizers call that 1.x removed
+    local rc=0
+    ( cd "$ROOT/$1/proj"
+      arm_env "$1" sm env set SMARTMEMORY_CRASH_REPORTS use
+      printf 'n\nnone\nlocal\nsm\n\n' | arm_env "$1" timeout 900 sm setup --mode local ) >"$ROOT/$1/setup.out" 2>&1 || rc=$?
+    cat "$ROOT/$1/setup.out"
+    [ "$rc" != 0 ] || { echo "FAIL: setup of $OLD succeeded, expected it to fail"; return 1; }
+    grep -q enable_truncation "$ROOT/$1/setup.out" || { echo "FAIL: setup failed for another reason (exit $rc)"; return 1; }
+    echo "setup of $OLD failed as expected (exit $rc)"
+}
+
 local_mode() {  # arm
     ( cd "$ROOT/$1/proj"
       arm_env "$1" sm config | tee "$ROOT/$1/config.txt"
@@ -180,38 +218,86 @@ NOTE_A="Installcheck: Alice leads Project Atlas in Berlin"
 NOTE_OLD="Installcheck: Bruno keeps the Harbor ledger in Lisbon"
 NOTE_NEW="Installcheck: Chen runs the Quartz pilot in Osaka"
 
-echo "== arm a: plain install of $NEW"
-new_arm a
-install_local a
-versions a "$NEW" "$CORE" "$MCP"
-setup_local a
-save a "$NOTE_A"
-find_note a "$NOTE_A"
-stop_daemon a
+fetch_old() {  # arm: set old_extra ("[lite]" or empty) from the published old wheel's own METADATA
+    arm_env "$1" python -m pip download -q --no-deps --only-binary=:all: -d "$ROOT/$1/old" "smartmemory==$OLD"
+    local old_whl=("$ROOT/$1"/old/smartmemory-*.whl) spec
+    [ "${#old_whl[@]}" = 1 ] || { echo "FATAL: expected one downloaded smartmemory $OLD wheel" >&2; return 2; }
+    spec="$(lite_spec "${old_whl[0]}")"
+    old_extra="${spec#"${old_whl[0]}"}"
+}
 
-echo "== arm b: $OLD from PyPI, then upgrade"
-new_arm b
-arm_env b python -m pip download -q --no-deps --only-binary=:all: -d "$ROOT/b/old" "smartmemory==$OLD"
-old_whl=("$ROOT"/b/old/smartmemory-*.whl)
-[ "${#old_whl[@]}" = 1 ] || { echo "FATAL: expected one downloaded smartmemory $OLD wheel" >&2; exit 2; }
-old_spec="$(lite_spec "${old_whl[0]}")"
-old_extra="${old_spec#"${old_whl[0]}"}"  # "[lite]" or empty
-install b "smartmemory$old_extra==$OLD"
-old_pins b
-versions b "$OLD" "$OLD_CORE" "$OLD_MCP"
-setup_local b
-save b "$NOTE_OLD"
-find_note b "$NOTE_OLD"
-stop_daemon b
-install_local b
-versions b "$NEW" "$CORE" "$MCP"
-( cd "$ROOT/b/proj"; arm_env b timeout 300 sm start )
-local_mode b
-find_note b "$NOTE_OLD"
-save b "$NOTE_NEW"
-find_note b "$NOTE_NEW"
-stop_daemon b
+case_a() {
+    install_local a
+    versions a "$NEW" "$CORE" "$MCP"
+    tokenizers_major a 0
+    setup_local a
+    save a "$NOTE_A"
+    find_note a "$NOTE_A"
+}
 
-echo "PASS: ran (a) a plain install of $NEW from the local wheels (core $CORE, mcp $MCP), one note saved and found;" \
-    "(b) an install of $OLD from PyPI (core $OLD_CORE, mcp $OLD_MCP), one note saved and found, then an upgrade to the" \
-    "same local wheels, that note found again and a new note saved and found"
+case_b() {
+    fetch_old b
+    install b "smartmemory$old_extra==$OLD" "tokenizers<1"
+    old_pins b
+    versions b "$OLD" "$OLD_CORE" "$OLD_MCP"
+    tokenizers_major b 0
+    setup_local b
+    save b "$NOTE_OLD"
+    find_note b "$NOTE_OLD"
+    stop_daemon b
+    install_local b
+    versions b "$NEW" "$CORE" "$MCP"
+    tokenizers_major b 0
+    ( cd "$ROOT/b/proj"; arm_env b timeout 300 sm start )
+    local_mode b
+    find_note b "$NOTE_OLD"
+    save b "$NOTE_NEW"
+    find_note b "$NOTE_NEW"
+}
+
+case_c() {
+    fetch_old c
+    install c "smartmemory$old_extra==$OLD"
+    old_pins c
+    versions c "$OLD" "$OLD_CORE" "$OLD_MCP"
+    tokenizers_major c 1
+    setup_must_fail c
+    stop_daemon c || true
+    install_local c
+    versions c "$NEW" "$CORE" "$MCP"
+    tokenizers_major c 0
+    setup_local c
+    save c "$NOTE_NEW"
+    find_note c "$NOTE_NEW"
+}
+
+results=()
+failed=0
+run_case() {  # arm, title: in its own shell, so a failure stops that case only
+    local rc
+    echo "== case $1: $2"
+    set +e
+    ( set -e
+      new_arm "$1"
+      trap 'stop_daemon "'"$1"'" || true' EXIT  # one daemon port: never leave it to the next case
+      case $1 in
+          a) case_a ;;
+          b) case_b ;;
+          c) case_c ;;
+      esac )
+    rc=$?
+    set -e
+    if [ "$rc" = 0 ]; then
+        results+=("PASS case $1: $2")
+    else
+        results+=("FAIL case $1: $2 (exit $rc)"); failed=1
+    fi
+}
+
+run_case a "plain install of $NEW"
+run_case b "upgrade from $OLD with tokenizers<1"
+run_case c "repair of $OLD with tokenizers 1.x"
+
+echo "== results (wrapper $NEW from the local wheel, core $CORE, mcp $MCP)"
+printf '%s\n' "${results[@]}"
+exit "$failed"

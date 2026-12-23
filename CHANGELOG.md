@@ -1,6 +1,6 @@
 ## Unreleased - A plain install and an upgrade can be checked on a clean machine (LITE-WRAPPER-POST-RELEASE-1, 2026-12-23)
 
-- test: `scripts/check_install.sh` installs a wrapper wheel, and upgrades a published wrapper to it, in a clean Linux container, saving and searching a note each time. The "Fresh install check" workflow has a second job, started by hand, that runs it for a given commit and versions. No runtime change.
+- test: `scripts/check_install.sh` runs three cases in a clean Linux container, saving and searching a note in each: a plain install of a wrapper wheel, an upgrade from a published wrapper that has `tokenizers<1`, and a repair of a published wrapper whose local setup fails on `tokenizers` 1.x. Each case prints the installed `tokenizers` version, all three run, and any failure fails the check. The "Fresh install check" workflow has a second job, started by hand, that runs it for a given commit and versions. No runtime change.
 - fix: the fresh install check and the install and upgrade check install `smartmemory[lite]` for local mode when the wheel offers that extra, and check that a plain install refuses local mode with its install message. The check's fake server answers the save, read, search and delete that remote setup ends with, and asserts what was sent. The workflow runs the script of its own ref for any commit, prints each wheel's sha256, and runs for different commits no longer cancel each other.
 
 ## Unreleased - A wrapper-only post release can be cut (LITE-WRAPPER-POST-RELEASE-1)
