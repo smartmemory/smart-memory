@@ -100,6 +100,64 @@ def describe_snapshot(state: dict, rows: int | None):
     return _Snapshot().describe()
 
 
+def _vector_keys(db: sqlite3.Connection, suffix: str) -> tuple[set, set, int] | None:
+    """(saved keys, keys whose vector waits, waiting rows) of one collection.
+
+    Newer core commits a new vector to SQLite and moves it into the index file later. None for
+    a store without that table: its index file alone holds the vectors.
+    """
+    pending = f"vec_pending_{suffix}"
+    meta = f"vec_meta_{suffix}"
+    found = db.execute(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN (?, ?)",
+        (pending, meta),
+    ).fetchone()[0]
+    if found != 2:
+        return None
+    try:
+        from smartmemory.stores.vector.backends import usearch_pending
+    except ImportError:
+        log.warning(
+            "Vector count: this core version cannot read waiting vectors, counting the index file only"
+        )
+        return None
+    quoted = meta.replace('"', '""')
+    saved = {key for (key,) in db.execute(f'SELECT key FROM "{quoted}"')}
+    rows, _oldest = usearch_pending.waiting(db, pending)
+    waiting = {key for key, _vector in usearch_pending.vectors(db, pending)}
+    return saved, waiting, rows
+
+
+def _dimension_row(
+    collection: str, dimension: int, expected_dimension, state_dimension
+) -> str:
+    expected = expected_dimension if collection == "memory" else state_dimension
+    if expected is None:
+        return (
+            f"Vector dimension: warning: configured model dimension unavailable ({dimension} stored). "
+            f"Fix: smartmemory setup"
+        )
+    if dimension != expected or state_dimension not in (None, dimension):
+        return (
+            f"Vector dimension: warning: {dimension} stored, {expected} configured, "
+            f"{state_dimension} in state. {REINDEX}"
+        )
+    return f"Vector dimension: OK ({dimension})"
+
+
+def _count_row(collection: str, vectors: int, items: int | None) -> str:
+    if collection != "memory":
+        return (
+            f"Vector count: OK ({vectors} in dedicated collection {collection}, "
+            f"graph comparison applies to default collection)"
+        )
+    if items is None:
+        return f"Vector count: warning: item count unavailable, {vectors} vectors. {REINDEX}"
+    if abs(vectors - items) > max(5, items * 0.1):
+        return f"Vector count: warning: {vectors} vectors vs {items} items (large mismatch). {REINDEX}"
+    return f"Vector count: OK ({vectors} vectors vs {items} items)"
+
+
 def vector_rows(data_dir: Path, expected_dimension: int | None) -> list[str]:
     """Discover collection paths from committed usearch state, including reindex snapshots."""
     from usearch.index import Index
@@ -108,6 +166,7 @@ def vector_rows(data_dir: Path, expected_dimension: int | None) -> list[str]:
     collections = []
     for path in data_dir.glob("*.fts.db"):
         with _read_db(path) as db:
+            db.execute("BEGIN")  # one snapshot of state, saved keys and waiting vectors
             tables = db.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'vec_state_%'"
             ).fetchall()
@@ -117,7 +176,8 @@ def vector_rows(data_dir: Path, expected_dimension: int | None) -> list[str]:
                 filename = json.loads(state.get("index_file", "null"))
                 if filename is not None and Path(filename).name != filename:
                     raise ValueError("Invalid index filename in vector state")
-                meta = f"vec_meta_{table[len('vec_state_') :]}".replace('"', '""')
+                suffix = table[len("vec_state_") :]
+                meta = f"vec_meta_{suffix}".replace('"', '""')
                 try:
                     membership = db.execute(
                         f'SELECT count(*) FROM "{meta}"'
@@ -128,19 +188,43 @@ def vector_rows(data_dir: Path, expected_dimension: int | None) -> list[str]:
                     )
                 info = describe_snapshot(state, membership)
                 collections.append(
-                    (filename, info.dimension, state.get("collection_name"))
+                    (
+                        filename,
+                        info.dimension,
+                        state.get("collection_name"),
+                        _vector_keys(db, suffix),
+                    )
                 )
     # Legacy snapshots with no committed state are inspected without migration.
     if not collections:
         collections = [
-            (path.name, None, path.stem) for path in data_dir.glob("*.usearch")
+            (path.name, None, path.stem, None) for path in data_dir.glob("*.usearch")
         ]
     if not collections:
         return [
             f"Vector file: warning: absent for configured data directory. {REINDEX}"
         ]
     items = _item_count(data_dir)
-    for filename, state_dimension, collection in collections:
+    for filename, state_dimension, collection, keys in collections:
+        saved, waiting, waiting_rows = keys or (set(), set(), 0)
+        if filename is not None and not (data_dir / filename).is_file():
+            # Healthy before the first move: every saved vector still waits in SQLite.
+            if waiting_rows and saved <= waiting:
+                rows.append(
+                    f"Vector file: OK ({collection}: not written yet, "
+                    f"{len(saved)} vectors wait in the database)"
+                )
+                if state_dimension is not None:
+                    rows.append(
+                        _dimension_row(
+                            collection,
+                            state_dimension,
+                            expected_dimension,
+                            state_dimension,
+                        )
+                    )
+                rows.append(_count_row(collection, len(saved), items))
+                continue
         if filename is None or not (data_dir / filename).is_file():
             rows.append(f"Vector file: warning: absent ({collection}). {REINDEX}")
             continue
@@ -158,35 +242,17 @@ def vector_rows(data_dir: Path, expected_dimension: int | None) -> list[str]:
             if index is None:
                 raise ValueError("Index.restore returned None")
             dimension, vectors = index.ndim, len(index)
+            if keys is not None:
+                # The file may lack waiting vectors and still hold deleted notes' keys.
+                in_file = set(map(int, index.keys[:])) if vectors else set()
+                vectors = len(saved & (in_file | waiting))
             rows.append(f"Vector load: OK ({collection}, read-only)")
-            expected = expected_dimension if collection == "memory" else state_dimension
-            if expected is None:
-                rows.append(
-                    f"Vector dimension: warning: configured model dimension unavailable ({dimension} stored). "
-                    f"Fix: smartmemory setup"
+            rows.append(
+                _dimension_row(
+                    collection, dimension, expected_dimension, state_dimension
                 )
-            elif dimension != expected or state_dimension not in (None, dimension):
-                rows.append(
-                    f"Vector dimension: warning: {dimension} stored, {expected} configured, "
-                    f"{state_dimension} in state. {REINDEX}"
-                )
-            else:
-                rows.append(f"Vector dimension: OK ({dimension})")
-            if collection != "memory":
-                rows.append(
-                    f"Vector count: OK ({vectors} in dedicated collection {collection}, "
-                    f"graph comparison applies to default collection)"
-                )
-            elif items is None:
-                rows.append(
-                    f"Vector count: warning: item count unavailable, {vectors} vectors. {REINDEX}"
-                )
-            elif abs(vectors - items) > max(5, items * 0.1):
-                rows.append(
-                    f"Vector count: warning: {vectors} vectors vs {items} items (large mismatch). {REINDEX}"
-                )
-            else:
-                rows.append(f"Vector count: OK ({vectors} vectors vs {items} items)")
+            )
+            rows.append(_count_row(collection, vectors, items))
             del index
         except Exception as exc:
             rows.append(f"Vector load: warning: {type(exc).__name__}: {exc}. {REINDEX}")
