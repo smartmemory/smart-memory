@@ -124,7 +124,7 @@ def read_headers(wheel):
         if not line:
             break
         if line[0] in " \t":
-            if not headers or headers[-1][0] in ("name", "version", "requires-dist"):
+            if not headers or headers[-1][0] in ("name", "version", "requires-dist", "provides-extra"):
                 sys.exit(f"FATAL: folded METADATA header: {line!r}")
             continue
         key, colon, value = line.partition(":")
@@ -169,17 +169,31 @@ if ver != pin and not re.fullmatch(post, ver):
 
 # --check-only can inspect a wheel built before the source was changed.
 # Refuse that stale artifact as well as a build that ignored the new exact pin.
-declared = tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"]
+project = tomllib.load(open("pyproject.toml", "rb"))["project"]
+declared = project["dependencies"]
+optional = {normalize(k): v for k, v in project.get("optional-dependencies", {}).items()}
 mcp_pin = next(d for d in declared if d.replace(" ", "").startswith("smartmemory-mcp=="))
 if mcp_pin.replace(" ", "") not in [r.strip().replace(" ", "") for r in requires]:
     sys.exit(f"FATAL: {base} does not contain the current exact MCP pin {mcp_pin}. "
              "Rebuild the wheel before releasing.")
-built = collections.Counter(
-    m for m in map(meaning, requires) if "extra==" not in m[3]
-)
+offered = {normalize(v.strip()) for k, v in headers if k == "provides-extra"}
+if set(optional) - offered:
+    sys.exit(f"FATAL: {base} does not offer the extras {sorted(set(optional) - offered)}. "
+             "Rebuild the wheel before releasing.")
+
+
+def in_extra(requirement, extra):
+    """The requirement as the build writes it into METADATA for ``extra``."""
+    spec, _, marker = requirement.partition(";")
+    marker = marker.strip()
+    return f"{spec}; ({marker}) and extra == '{extra}'" if marker else f"{spec}; extra == '{extra}'"
+
+
+built = collections.Counter(map(meaning, requires))
 source = collections.Counter(map(meaning, declared))
+source.update(meaning(in_extra(r, extra)) for extra, items in optional.items() for r in items)
 if built != source:
-    sys.exit(f"FATAL: {base} dependencies differ from project.dependencies. "
+    sys.exit(f"FATAL: {base} dependencies differ from project.dependencies and optional-dependencies. "
              f"Only in the wheel: {sorted(built - source)}. Only in the source: {sorted(source - built)}. "
              "Rebuild the wheel before releasing.")
 

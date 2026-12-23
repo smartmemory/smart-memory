@@ -1,6 +1,7 @@
 """scripts/fresh_install_check.py: the extra rule read from wheel metadata, and the fake server."""
 
 import importlib.util
+import json
 import subprocess
 import sys
 import zipfile
@@ -202,3 +203,59 @@ def test_shell_checks_fail_on_the_unreviewed_warning(tmp_path, name, printed, pa
         timeout=30,
     )
     assert (result.returncode == 0) is passes, result.stdout + result.stderr
+
+
+WARNED = "WARNING: settings this project has not reviewed: X\n"
+ITEM = "0123456789abcdef0123456789abcdef"
+
+
+class Answers:
+    """A sandbox whose ``sm`` returns the given (exit, stdout, stderr) answers in turn."""
+
+    def __init__(self, root, *answers):
+        self.root, self.answers = root, list(answers)
+        self.uv, self.bin = "uv", root
+
+    def sm(self, args, home, cwd, *rest, **kwargs):
+        return subprocess.CompletedProcess(args, *self.answers.pop(0))
+
+
+def printed(stream, rest):
+    """(stdout, stderr) with the warning on ``stream``."""
+    return (WARNED + rest, "") if stream == "stdout" else (rest, WARNED)
+
+
+@pytest.mark.parametrize("code", [0, 1])
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_add_fails_on_the_unreviewed_warning(tmp_path, stream, code):
+    sb = Answers(tmp_path, (code, *printed(stream, f"Saved {ITEM}\n")))
+    with pytest.raises(fic.StepFailed, match="unreviewed inherited setting"):
+        fic.add_item(sb, tmp_path, tmp_path, "a note")
+
+
+@pytest.mark.parametrize("code", [0, 1])
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_search_fails_on_a_warned_attempt_that_misses(
+    tmp_path, monkeypatch, stream, code
+):
+    monkeypatch.setattr(fic.time, "sleep", lambda _: None)
+    hit = json.dumps([{"item_id": ITEM, "content": fic.ROUND_TRIP_TEXT}])
+    sb = Answers(tmp_path, (code, *printed(stream, "[]")), (0, hit, ""))
+    with pytest.raises(fic.StepFailed, match="unreviewed inherited setting"):
+        fic.step_search(sb, tmp_path, tmp_path, {"item": ITEM})
+
+
+@pytest.mark.parametrize(
+    "shown,passes",
+    [("2.0.28.post3", True), ("2.0.28.post30", False), ("12.0.28.post3", False)],
+)
+def test_install_compares_the_whole_version(tmp_path, monkeypatch, shown, passes):
+    done = subprocess.CompletedProcess([], 0, "", "")
+    monkeypatch.setattr(fic.subprocess, "run", lambda *a, **kw: done)
+    sb = Answers(tmp_path, (0, f"smartmemory, version {shown}\n", ""))
+    wheel = tmp_path / "smartmemory-2.0.28.post3-py3-none-any.whl"
+    if passes:
+        assert fic.step_install(sb, wheel, None, False).endswith(shown)
+        return
+    with pytest.raises(fic.StepFailed, match="wheel is 2.0.28.post3"):
+        fic.step_install(sb, wheel, None, False)

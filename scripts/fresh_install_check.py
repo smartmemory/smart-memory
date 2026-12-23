@@ -441,7 +441,8 @@ def step_install(sb: Sandbox, wheel: Path, core: Path | None, lite: bool) -> str
     r = sb.sm(["--version"], home, proj)
     check(r.returncode == 0, f"sm --version exited {r.returncode}\n{tail(out_of(r))}")
     check(
-        want in r.stdout, f"sm --version printed {r.stdout.strip()!r}, wheel is {want}"
+        f"smartmemory, version {want}" in r.stdout.splitlines(),
+        f"sm --version printed {r.stdout.strip()!r}, wheel is {want}",
     )
     return r.stdout.strip()
 
@@ -523,8 +524,17 @@ def poll(fn, what: str, seconds: int = 60):
         time.sleep(2)
 
 
+def check_no_unreviewed_warning(r: subprocess.CompletedProcess) -> None:
+    """The rule of the shell checks: a save or a search never warns about its own settings."""
+    check(
+        "has not reviewed" not in out_of(r),
+        f"warned about an unreviewed inherited setting\n{tail(out_of(r))}",
+    )
+
+
 def search_json(sb, home, proj, query) -> list[dict]:
     r = sb.sm(["search", query, "--json", "--top-k", "10"], home, proj)
+    check_no_unreviewed_warning(r)
     check(r.returncode == 0, f"sm search exited {r.returncode}\n{tail(out_of(r))}")
     start = r.stdout.find("[")
     check(start >= 0, f"sm search --json printed no JSON list\n{tail(out_of(r))}")
@@ -533,6 +543,7 @@ def search_json(sb, home, proj, query) -> list[dict]:
 
 def add_item(sb, home, proj, text, extra=()) -> str:
     r = sb.sm(["add", *extra, text], home, proj)
+    check_no_unreviewed_warning(r)
     check(r.returncode == 0, f"sm add exited {r.returncode}\n{tail(out_of(r))}")
     m = UUID_RE.search(r.stdout)
     check(m is not None, f"sm add printed no item id\n{tail(out_of(r))}")

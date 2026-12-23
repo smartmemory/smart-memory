@@ -24,12 +24,14 @@ def _release(
     wheels=1,
     sdist=False,
     declared=None,
+    optional=None,
     metadata=None,
     upload=False,
 ):
     """Run scripts/release.sh over one hand-built wheel, with PyPI offline.
 
     ``declared`` is project.dependencies (default: the wheel's unmarked requirements),
+    ``optional`` is project.optional-dependencies (default: the wheel's extra requirements).
     ``metadata`` replaces text in the wheel's METADATA. ``upload`` runs the whole script
     with a stub build (which also leaves a stray wheel) and a stub twine.
     """
@@ -39,9 +41,18 @@ def _release(
         shutil.copy2(ROOT / "scripts" / name, repo / "scripts" / name)
     if declared is None:
         declared = [*(r for r in requires if ";" not in r), MCP]
+    offered = {}
+    for requirement in requires:
+        spec, _, marker = requirement.partition(";")
+        if "extra ==" in marker:
+            offered.setdefault(marker.split("'")[-2], []).append(spec)
+    if optional is None:
+        optional = offered
     (repo / "pyproject.toml").write_text(
         f'[project]\nname = "smartmemory"\nversion = "{version}"\n'
         f"dependencies = {json.dumps(list(declared))}\n"
+        "[project.optional-dependencies]\n"
+        + "".join(f"{k} = {json.dumps(v)}\n" for k, v in optional.items())
     )
     (repo / "dist").mkdir()
     info = f"smartmemory-{version}.dist-info"
@@ -53,6 +64,7 @@ def _release(
             z.writestr("smartmemory_app/__init__.py", "")
             text = (
                 f"Metadata-Version: 2.4\nName: smartmemory\nVersion: {version}\n"
+                + "".join(f"Provides-Extra: {e}\n" for e in offered)
                 + "".join(f"Requires-Dist: {r}\n" for r in lines)
             )
             for old, new in (metadata or {}).items():
@@ -269,3 +281,66 @@ def test_uploads_only_the_checked_wheel(tmp_path):
         "gh workflow run fresh-install.yml -R smartmemory/smart-memory "
         "-f published_version=2.0.28.post1"
     )
+
+
+LITE_CORE = "smartmemory-core[lite]"
+LIMIT = "tokenizers>=0.15,<1"
+LITE = {"lite": [LITE_CORE, LIMIT]}
+BUILT_CORE = f"{LITE_CORE}; extra == 'lite'"
+BUILT_LIMIT = "tokenizers<1,>=0.15; extra == 'lite'"
+
+
+def test_accepts_the_extras_as_the_build_writes_them(tmp_path):
+    result = _release(
+        tmp_path, "2.0.28.post1", (PIN, BUILT_CORE, BUILT_LIMIT), optional=LITE
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_accepts_an_extra_requirement_with_its_own_marker(tmp_path):
+    """The build wraps the requirement's marker in parentheses and lowercases the extra."""
+    result = _release(
+        tmp_path,
+        "2.0.28.post1",
+        (
+            PIN,
+            "a>=1; (sys_platform == 'win32' or python_version < '3.12') and extra == 'my-extra'",
+        ),
+        optional={
+            "My_Extra": ['a >= 1; sys_platform == "win32" or python_version < "3.12"']
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "built,message",
+    [
+        ((), "does not offer the extras ['lite']"),
+        ((BUILT_CORE,), "Only in the source"),
+        ((BUILT_LIMIT,), "Only in the source"),
+        ((BUILT_CORE, "tokenizers>=0.15; extra == 'lite'"), "Only in the source"),
+        ((BUILT_CORE, "tokenizers<1,>=0.15; extra == 'tui'"), "Only in the wheel"),
+        (
+            (BUILT_CORE, BUILT_LIMIT, "extra-thing; extra == 'lite'"),
+            "Only in the wheel",
+        ),
+    ],
+    ids=["no-extra", "no-limit", "no-core", "other-limit", "other-extra", "more"],
+)
+def test_refuses_a_wheel_whose_extras_differ_from_the_source(tmp_path, built, message):
+    result = _release(tmp_path, "2.0.28.post1", (PIN, *built), optional=LITE)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert message in result.stderr
+
+
+def test_refuses_extra_requirements_without_the_extra_being_offered(tmp_path):
+    result = _release(
+        tmp_path,
+        "2.0.28.post1",
+        (PIN, BUILT_CORE, BUILT_LIMIT),
+        optional=LITE,
+        metadata={"Provides-Extra: lite\n": ""},
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "does not offer the extras ['lite']" in result.stderr

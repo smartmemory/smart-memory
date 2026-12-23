@@ -2,6 +2,8 @@
 
 - change: main carries what 2.0.28.post1 and 2.0.28.post2 shipped, and its version is 2.0.28.post3, which is not a released one. `tokenizers>=0.15,<1` is a requirement of the `lite` extra, and the MCP pin is `smartmemory-mcp==2.0.13`.
 - fix: the install and upgrade check looks for the unreviewed-setting warning on every search attempt, and the published check installs `smartmemory[lite]` when the wheel PyPI offers has that extra.
+- fix: the release check compares every requirement of the wheel with the source, the extras too, and refuses a wheel that does not offer a declared extra.
+- fix: the fresh install check fails on the unreviewed-setting warning at every `sm add` and every `sm search` attempt, and compares the whole installed version.
 - fix: finding inherited settings reads only the value of `SMARTMEMORY_BILLING_MODE` and no longer imports core to do it.
 
 ## Unreleased - A plain install and an upgrade can be checked on a clean machine (LITE-WRAPPER-POST-RELEASE-1, 2026-12-23)
