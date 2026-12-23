@@ -265,3 +265,7 @@ def test_uploads_only_the_checked_wheel(tmp_path):
         "--non-interactive",
         "dist/smartmemory-2.0.28.post1-py3-none-any.whl",
     ]
+    assert result.stdout.rstrip().endswith(
+        "gh workflow run fresh-install.yml -R smartmemory/smart-memory "
+        "-f published_version=2.0.28.post1"
+    )

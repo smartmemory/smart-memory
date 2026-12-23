@@ -197,3 +197,6 @@ fi
 echo ">> uploading wheel to PyPI (~/.pypirc token)"
 env -u TWINE_USERNAME -u TWINE_PASSWORD "${TWINE_BIN}" upload --non-interactive "$(cat "${CHECKED}")"
 echo ">> done: smartmemory ${VER} (wheel only)"
+echo ">> Next, check what a new user gets. PyPI's index can lag about 10 minutes, so start this once"
+echo "   https://pypi.org/simple/smartmemory/ lists ${VER}. A red run is reported at once."
+echo "gh workflow run fresh-install.yml -R smartmemory/smart-memory -f published_version=${VER}"
