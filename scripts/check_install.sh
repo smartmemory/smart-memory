@@ -193,23 +193,37 @@ local_mode() {  # arm
       grep -Eq '^ *mode += local$' "$ROOT/$1/config.txt" || { echo "FAIL: not in local mode"; exit 1; } )
 }
 
+CHECK_WARNING=1  # 0 while the published old version runs: only the new version's output is judged
+
+no_unreviewed_warning() {  # output files of one sm command
+    [ "$CHECK_WARNING" = 0 ] && return 0
+    ! grep -h "has not reviewed" "$@" || { echo "FAIL: warned about an unreviewed inherited setting"; return 1; }
+}
+
 save() {  # arm, text
-    ( cd "$ROOT/$1/proj"; arm_env "$1" timeout 300 sm add "$2" )
+    local rc=0
+    ( cd "$ROOT/$1/proj"; arm_env "$1" timeout 300 sm add "$2" ) >"$ROOT/$1/add.out" 2>&1 || rc=$?
+    cat "$ROOT/$1/add.out"
+    [ "$rc" = 0 ] || return "$rc"
+    no_unreviewed_warning "$ROOT/$1/add.out"
 }
 
 find_note() {  # arm, text: enrichment is async, so retry for two minutes
     local _
     for _ in $(seq 60); do
-        if ( cd "$ROOT/$1/proj"; arm_env "$1" timeout 120 sm search "$2" --json --top-k 10 ) >"$ROOT/$1/search.out" &&
+        if ( cd "$ROOT/$1/proj"; arm_env "$1" timeout 120 sm search "$2" --json --top-k 10 ) \
+            >"$ROOT/$1/search.out" 2>"$ROOT/$1/search.err" &&
             python3 -I -c 'import json,sys
 raw = open(sys.argv[1]).read()
 sys.exit(0 if any(h.get("content") == sys.argv[2] for h in json.loads(raw[raw.find("["):])) else 1)' \
                 "$ROOT/$1/search.out" "$2" 2>/dev/null; then
+            cat "$ROOT/$1/search.err" >&2
+            no_unreviewed_warning "$ROOT/$1/search.out" "$ROOT/$1/search.err" || return 1
             echo "found: $2"; return 0
         fi
         sleep 2
     done
-    echo "FAIL: search never returned: $2"; cat "$ROOT/$1/search.out"; return 1
+    echo "FAIL: search never returned: $2"; cat "$ROOT/$1/search.out" "$ROOT/$1/search.err"; return 1
 }
 
 stop_daemon() { ( cd "$ROOT/$1/proj"; arm_env "$1" timeout 120 sm stop ); }
@@ -242,10 +256,12 @@ case_b() {
     versions b "$OLD" "$OLD_CORE" "$OLD_MCP"
     tokenizers_major b 0
     setup_local b
+    CHECK_WARNING=0
     save b "$NOTE_OLD"
     find_note b "$NOTE_OLD"
     stop_daemon b
     install_local b
+    CHECK_WARNING=1
     versions b "$NEW" "$CORE" "$MCP"
     tokenizers_major b 0
     ( cd "$ROOT/b/proj"; arm_env b timeout 300 sm start )

@@ -88,3 +88,52 @@ def test_check_refuses_a_save_with_the_wrong_body(fake):
 
 def test_blank_save_is_refused(fake):
     assert call(fake, "POST", "/memory/ingest", {"content": " "})[0] == 422
+
+
+@pytest.mark.parametrize(
+    "printed,found",
+    [
+        ("Saved 0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"),
+        (
+            "01234567-89ab-cdef-0123-456789abcdef\n",
+            "01234567-89ab-cdef-0123-456789abcdef",
+        ),
+        ("commit " + "a" * 40, None),
+        ("sha256 " + "a" * 64, None),
+        ("run-" + "a" * 32, None),
+    ],
+    ids=["hex32", "dashed", "sha1", "sha256", "part-of-a-word"],
+)
+def test_item_id_is_read_from_sm_add_output(printed, found):
+    match = fic.UUID_RE.search(printed)
+    assert (match.group(0) if match else None) == found
+
+
+@pytest.mark.parametrize("name", ["check_install.sh", "check_published.sh"])
+@pytest.mark.parametrize(
+    "printed,passes",
+    [
+        ("Saved.", True),
+        ("WARNING: settings this project has not reviewed: X", False),
+    ],
+    ids=["clean", "warned"],
+)
+def test_shell_checks_fail_on_the_unreviewed_warning(tmp_path, name, printed, passes):
+    source = (SCRIPT.parent / name).read_text()
+    start = source.index("no_unreviewed_warning() {")
+    function = source[start : source.index("\n}\n", start) + 3]
+    output = tmp_path / "out"
+    output.write_text(printed + "\n")
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'CHECK_WARNING=1\n{function}no_unreviewed_warning "$1"',
+            "-",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert (result.returncode == 0) is passes, result.stdout + result.stderr

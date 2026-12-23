@@ -63,6 +63,8 @@ CMD_TIMEOUT = 300
 # Doctor rows (name -> why a FAIL/WARN is expected) allowed in a keyless local setup.
 # Anything else that is not PASS fails the step. Matched against the row name, which
 # is the text before the first run of two or more spaces after the status marker.
+# The inherited-variable row is deliberately not listed: SMARTMEMORY_BILLING_MODE is
+# bound by SmartMemory itself, so a clean install must not report it.
 EXPECTED_DOCTOR_ROWS = {
     "LLM": "provider is `none` and no LLM key exists, by design of this check",
 }
@@ -370,8 +372,9 @@ class FakeService:
 
 ROUND_TRIP_TEXT = "Freshcheck: Alice leads Project Atlas in Berlin"
 DECISION_TEXT = "Freshcheck decision: we chose SQLite for the Atlas store"
+# An item id, dashed or 32 hex characters, standing alone: never a piece of a longer hash.
 UUID_RE = re.compile(
-    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
+    r"(?<![\w-])(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?![\w-])"
 )
 
 

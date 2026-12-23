@@ -26,10 +26,18 @@ clean sm env set SMARTMEMORY_CRASH_REPORTS use
 printf 'n\nnone\nlocal\nsm\n\n' | clean timeout 900 sm setup --mode local
 clean sm config | tee "$ROOT/config.txt"
 grep -Eq '^ *mode += local$' "$ROOT/config.txt" || { echo "FAIL: not in local mode"; exit 1; }
+no_unreviewed_warning() {  # output files of one sm command
+    ! grep -h "has not reviewed" "$@" || { echo "FAIL: warned about an unreviewed inherited setting"; exit 1; }
+}
 NOTE="Installcheck: Dana opens the Cedar archive in Porto"
-clean timeout 300 sm add "$NOTE"
+clean timeout 300 sm add "$NOTE" 2>&1 | tee "$ROOT/add.out"
+no_unreviewed_warning "$ROOT/add.out"
 for _ in $(seq 60); do   # enrichment is async, so retry for two minutes
-    clean timeout 120 sm search "$NOTE" --json --top-k 10 >"$ROOT/search.out"
+    rc=0
+    clean timeout 120 sm search "$NOTE" --json --top-k 10 >"$ROOT/search.out" 2>"$ROOT/search.err" || rc=$?
+    cat "$ROOT/search.err" >&2
+    [ "$rc" = 0 ] || { echo "FAIL: sm search exited $rc"; exit "$rc"; }
+    no_unreviewed_warning "$ROOT/search.out" "$ROOT/search.err"
     if python3 -I -c 'import json,sys
 raw = open(sys.argv[1]).read()
 sys.exit(0 if any(h.get("content") == sys.argv[2] for h in json.loads(raw[raw.find("["):])) else 1)' "$ROOT/search.out" "$NOTE" 2>/dev/null; then
