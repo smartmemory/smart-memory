@@ -30,6 +30,11 @@ on:
         required: false
         type: string
         default: ''
+      published_version:
+        description: 'Published check: the version `pip install smartmemory` must bring today (empty = skip that job)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -134,3 +139,21 @@ jobs:
 
       - name: Plain install and upgrade check
         run: bash tool/scripts/check_install.sh "$RUNNER_TEMP/wheels"
+
+  # What a new user gets from PyPI today, by name. Nothing is built here.
+  published:
+    if: ${{ inputs.published_version != '' }}
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the check script
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install from PyPI, set up, save and find
+        shell: bash
+        env:
+          PUBLISHED_VERSION: ${{ inputs.published_version }}
+        run: bash scripts/check_published.sh "$PUBLISHED_VERSION"
