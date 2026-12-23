@@ -1,3 +1,8 @@
+## 2.0.28.post1
+
+- Wrapper-only release. MCP pin `smartmemory-mcp==2.0.13`. Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.28` and client range unchanged: a plain install still brings the local engine.
+- `scripts/release.sh` accepts the core pin plus `.postN` (N from 1) as the wrapper version.
+
 ## 2.0.28
 
 - Core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.28` (lockstep: background saves are queued before they report stored and are retried, a rule change retires the earlier rule only where 2.0.27 would, search finds your own personal notes in a workspace, logs carry no exception text, credentials or person names).
