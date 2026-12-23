@@ -1,6 +1,9 @@
-## Unreleased
+## 2.0.28.post2
 
+- MCP pin `smartmemory-mcp==2.0.13`: a decision you state through an assistant is recorded as stated by you, with its reason and the alternatives you rejected, and the replies name the saved decision. The MCP changelog lists all changes and known limits.
 - Fixed: every Lite command warned that the project had not reviewed `SMARTMEMORY_BILLING_MODE`, a value SmartMemory sets itself. The value `local` is no longer reported, asked about or listed by `sm doctor` and `sm env`. A stored `ignore` for it now leaves the mode `local`. Any other value you set is reported as before.
+- Wrapper-only release: core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.28`, `tokenizers>=0.15,<1` and client range are the same as in 2.0.28.post1.
+- `scripts/release.sh` ends with the command that installs the released version from PyPI and checks it.
 
 ## 2.0.28.post1
 

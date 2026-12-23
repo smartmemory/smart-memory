@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "smartmemory"
-version = "2.0.28.post1"
+version = "2.0.28.post2"
 requires-python = ">=3.11"
 dependencies = [
     "jsonschema>=4.23",         # validate pinned mirror persistence shapes
@@ -16,7 +16,7 @@ dependencies = [
     "filelock>=3.12",                    # cross-process SQLite write locking
     "smartmemory-client>=2.0.7,<2.1",  # remote API client (s1-chat 2026-11-09, REL-2.0-RC2-CLIENT-DEP-1); the
                                      # lower bound 2.0.7 (REL-2-0-7-CUT-1) brings the client fixes of this release, <2.1 holds the release line
-    "smartmemory-mcp==2.0.12",         # EXACT pin, independent of the core release sync chain.
+    "smartmemory-mcp==2.0.13",         # EXACT pin, independent of the core release sync chain.
                                      # release.sh bumps to the latest published MCP before building
                                      # and refreshes uv.lock if tracked. Unreachable PyPI leaves the
                                      # pin unchanged (UNCHECKED), unpublished pins are FATAL.
