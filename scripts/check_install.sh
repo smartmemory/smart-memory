@@ -15,6 +15,9 @@
 # The folder holds the smartmemory WRAPPER_VERSION wheel and the smartmemory-mcp MCP_VERSION wheel, and
 # nothing else. Both are installed by path and checked in pip's report by file and sha256,
 # so no index copy can stand in for them.
+#
+# Local mode: a smartmemory wheel whose own METADATA offers the `lite` extra is installed
+# as smartmemory[lite], else plainly. This holds for both arms and for UPGRADE_FROM.
 set -euo pipefail
 
 USAGE="usage: check_install.sh <wheel folder> | --check-inputs"
@@ -54,6 +57,10 @@ shopt -s dotglob; all=("$WHEELS"/*); shopt -u dotglob
 [ "${#new_whl[@]}" = 1 ] && [ "${#mcpw[@]}" = 1 ] && [ "${#all[@]}" = 2 ] ||
     { echo "FATAL: $WHEELS must hold exactly one smartmemory $NEW and one smartmemory-mcp $MCP wheel, it holds: ${all[*]##*/}" >&2; exit 2; }
 
+RULE="$(cd "$(dirname "$0")" && pwd)/fresh_install_check.py"
+lite_spec() { python3 -I "$RULE" --lite-spec "$1"; }  # wheel path -> path, or path[lite]
+NEW_SPEC="$(lite_spec "${new_whl[0]}")"
+
 ROOT="$(mktemp -d)"
 # Nothing inherited from the caller: no keys, no SMARTMEMORY_* settings.
 BASE_PATH=/usr/local/bin:/usr/bin:/bin
@@ -76,7 +83,7 @@ install() {  # arm, pip arguments: wheels only
 }
 
 install_local() {  # arm: both local wheels by path, then prove pip took exactly those files
-    install "$1" --upgrade --report "$ROOT/$1/report.json" "${new_whl[0]}" "${mcpw[0]}"
+    install "$1" --upgrade --report "$ROOT/$1/report.json" "$NEW_SPEC" "${mcpw[0]}"
     python3 -I - "$ROOT/$1/report.json" "${new_whl[0]}" "${mcpw[0]}" <<'PY'
 import hashlib, json, os, sys
 from urllib.parse import unquote, urlsplit
@@ -184,7 +191,12 @@ stop_daemon a
 
 echo "== arm b: $OLD from PyPI, then upgrade"
 new_arm b
-install b "smartmemory==$OLD"
+arm_env b python -m pip download -q --no-deps --only-binary=:all: -d "$ROOT/b/old" "smartmemory==$OLD"
+old_whl=("$ROOT"/b/old/smartmemory-*.whl)
+[ "${#old_whl[@]}" = 1 ] || { echo "FATAL: expected one downloaded smartmemory $OLD wheel" >&2; exit 2; }
+old_spec="$(lite_spec "${old_whl[0]}")"
+old_extra="${old_spec#"${old_whl[0]}"}"  # "[lite]" or empty
+install b "smartmemory$old_extra==$OLD"
 old_pins b
 versions b "$OLD" "$OLD_CORE" "$OLD_MCP"
 setup_local b

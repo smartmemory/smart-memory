@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SETUP-FRESH-CI-1: install the `sm` CLI into a clean environment, like a new user.
+"""Install the `sm` CLI into a clean environment, like a new user.
 
 Used by CI (.github/workflows/fresh-install.yml) and runnable locally:
 
@@ -8,6 +8,14 @@ Used by CI (.github/workflows/fresh-install.yml) and runnable locally:
 
 ``--core`` is an optional local smartmemory-core source tree or wheel, for a core
 version that is not on PyPI yet (it is copied first, so the tree is never written to).
+
+The plain wheel proves the remote arm: setup, doctor, and the save, read, search and
+delete that setup ends with, against the fake server. When the wheel's own METADATA
+offers the ``lite`` extra, the plain install must also refuse local mode with its
+install message, and the local arm then installs ``<wheel>[lite]``. A wheel without
+that extra brings the local engine plainly.
+
+``--lite-spec WHEEL`` only prints what to install for the local arm and exits.
 
 Every step prints ``STEP <name> PASS|FAIL|SKIP``. The exit code is non-zero when any
 step fails. The script owns one temp directory (venv, throwaway HOME, project dir),
@@ -38,8 +46,13 @@ import tempfile
 import threading
 import time
 import traceback
+import uuid
+import zipfile
+from email.parser import HeaderParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import NamedTuple
+from urllib.parse import unquote
 
 # Answers to the prompts of `sm setup --mode local`, in order: coreference (no),
 # LLM provider (none: blank keys), embedding provider, spaCy size, data directory.
@@ -59,7 +72,7 @@ EXPECTED_DOCTOR_ROWS = {
 # them through `sm env set`, which keeps them out of the inherited-variable warning.
 HARNESS_VARS = ("SMARTMEMORY_CRASH_REPORTS", "SMARTMEMORY_DAEMON_PORT")
 
-# Wrapper's own names from env_sources/env_pin (CLI-ENV-DETECT-1) plus the ones
+# Wrapper's own names from env_sources/env_pin plus the ones
 # config.load_config reads, used for the poisoned arm.
 POISON = {
     "SMARTMEMORY_API_URL": "https://example.invalid",
@@ -81,6 +94,9 @@ FAKE_READY = {
     "version": "0.0.0-fake",
     "checks": [{"name": "falkordb", "ok": True}],
 }
+
+# The start of the wrapper's message when local mode lacks the extra.
+LITE_MISSING = "Local mode needs SmartMemory Lite, which is not installed"
 
 RESULTS: list[tuple[str, str]] = []
 
@@ -212,30 +228,72 @@ def wheel_version(wheel: Path) -> str:
     return m.group(1)
 
 
+def offers_extra(wheel: Path, extra: str) -> bool:
+    """True when the wheel's own METADATA headers declare ``extra``."""
+    with zipfile.ZipFile(wheel) as z:
+        names = [
+            n for n in z.namelist() if re.fullmatch(r"[^/]+\.dist-info/METADATA", n)
+        ]
+        check(len(names) == 1, f"{wheel.name} has {len(names)} METADATA files")
+        headers = HeaderParser().parsestr(z.read(names[0]).decode("utf-8"))
+    return extra in headers.get_all("Provides-Extra", [])
+
+
+def lite_spec(wheel: Path) -> str:
+    """What to install so local mode works: ``<wheel>[lite]`` when it is offered."""
+    return f"{wheel}[lite]" if offers_extra(wheel, "lite") else str(wheel)
+
+
 # ── Fake remote service ───────────────────────────────────────────────────────
 
 
+class Request(NamedTuple):
+    method: str
+    path: str
+    auth: str
+    workspace: str
+    body: object
+
+
 class FakeService:
-    """Answers /auth/me and /ready on 127.0.0.1 with the shapes the wrapper's tests use."""
+    """The hosted routes a remote setup calls, on 127.0.0.1, holding notes in memory.
+
+    Response shapes follow the service: ``POST /memory/ingest`` returns ``item_id``,
+    ``GET /memory/{id}`` the item with the workspace and tenant of the caller,
+    ``POST /memory/search`` ``{"results": [...], "group_roots": {}}`` and
+    ``DELETE /memory/{id}`` a success status.
+    """
 
     def __init__(self) -> None:
-        self.seen: list[tuple[str, str]] = []  # (path, Authorization header)
+        self.seen: list[Request] = []
+        self.items: dict[str, dict] = {}
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):  # noqa: N802
-                path = self.path.split("?")[0]
-                outer.seen.append((path, self.headers.get("Authorization", "")))
-                body = {"/auth/me": FAKE_ME, "/ready": FAKE_READY}.get(path)
-                code = 200 if body is not None else 404
-                raw = json.dumps(
-                    body if body is not None else {"detail": "not found"}
-                ).encode()
+            def reply(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(length) if length else b""
+                try:
+                    sent = json.loads(raw) if raw else None
+                except ValueError:
+                    sent = raw.decode("utf-8", "replace")
+                code, body = outer.answer(
+                    Request(
+                        self.command,
+                        unquote(self.path.split("?")[0]),
+                        self.headers.get("Authorization", ""),
+                        self.headers.get("X-Workspace-Id", ""),
+                        sent,
+                    )
+                )
+                out = json.dumps(body).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Length", str(len(out)))
                 self.end_headers()
-                self.wfile.write(raw)
+                self.wfile.write(out)
+
+            do_GET = do_POST = do_DELETE = reply
 
             def log_message(self, *args):  # keep the output small
                 pass
@@ -243,6 +301,57 @@ class FakeService:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def answer(self, req: Request) -> tuple[int, dict]:
+        """Status and body for one request. Anything else is 404."""
+        self.seen.append(req)
+        route = (req.method, req.path)
+        missing = 404, {"detail": "not found"}
+        if route == ("GET", "/auth/me"):
+            return 200, FAKE_ME
+        if route == ("GET", "/ready"):
+            return 200, FAKE_READY
+        body = req.body if isinstance(req.body, dict) else {}
+        if route == ("POST", "/memory/ingest"):
+            content, context = body.get("content"), body.get("context") or {}
+            if not isinstance(content, str) or not content.strip():
+                return 422, {"detail": "content must not be blank"}
+            item_id = str(uuid.uuid4())
+            scope = {
+                "user_id": "user_fake",
+                "tenant_id": FAKE_ME["tenant_id"],
+                "workspace_id": req.workspace,
+            }
+            self.items[item_id] = {
+                "item_id": item_id,
+                "content": content,
+                "memory_type": context.get("memory_type", "semantic"),
+                "metadata": {**context, **scope},
+                **scope,
+            }
+            return 200, {
+                "item_id": item_id,
+                "status": "created",
+                "user_id": "user_fake",
+                "entities": [],
+                "relations": [],
+            }
+        if route == ("POST", "/memory/search"):
+            hits = [i for i in self.items.values() if i["content"] == body.get("query")]
+            return 200, {"results": hits, "group_roots": {}}
+        prefix, _, item_id = req.path.rpartition("/")
+        if prefix != "/memory" or item_id not in self.items:
+            return missing
+        if req.method == "GET":
+            return 200, self.items[item_id]
+        if req.method == "DELETE":
+            del self.items[item_id]
+            return 200, {
+                "status": "success",
+                "message": f"Memory item {item_id} deleted",
+                "item_id": item_id,
+            }
+        return missing
 
     @property
     def url(self) -> str:
@@ -303,18 +412,20 @@ def step_venv(sb: Sandbox, want_py: str) -> str:
     return f"python {got}"
 
 
-def step_install(sb: Sandbox, wheel: Path, core: Path | None) -> str:
+def step_install(sb: Sandbox, wheel: Path, core: Path | None, lite: bool) -> str:
+    """Install the plain wheel, or with ``lite`` what local mode needs."""
+    extras = "lite,wikipedia,typescript" if lite else "wikipedia,typescript"
     reqs: list[str] = []
     if core is not None:
         if core.is_dir():
             copy = sb.root / "core-src"
-            shutil.copytree(
-                core, copy, ignore=shutil.ignore_patterns(".git", "build", "*.egg-info")
-            )
-            reqs.append(f"{copy}[lite,wikipedia,typescript]")
+            if not copy.exists():
+                skipped = shutil.ignore_patterns(".git", "build", "*.egg-info")
+                shutil.copytree(core, copy, ignore=skipped)
+            reqs.append(f"{copy}[{extras}]")
         else:
-            reqs.append(f"{core}[lite,wikipedia,typescript]")
-    reqs.append(str(wheel))
+            reqs.append(f"{core}[{extras}]")
+    reqs.append(lite_spec(wheel) if lite else str(wheel))
     r = subprocess.run(
         [sb.uv, "pip", "install", "-p", str(sb.bin / "python"), *reqs],
         capture_output=True,
@@ -323,7 +434,7 @@ def step_install(sb: Sandbox, wheel: Path, core: Path | None) -> str:
     )
     check(r.returncode == 0, f"uv pip install failed\n{tail(out_of(r), 20)}")
     want = wheel_version(wheel)
-    home, proj = new_home(sb, "version")
+    home, proj = new_home(sb, "version-lite" if lite else "version")
     r = sb.sm(["--version"], home, proj)
     check(r.returncode == 0, f"sm --version exited {r.returncode}\n{tail(out_of(r))}")
     check(
@@ -469,11 +580,11 @@ def step_decision(sb, home, proj) -> str:
 
 
 def step_poison_setup(sb, home, proj, port, state) -> str:
-    """Current behavior (CLI-ENV-DETECT-1 + SETUP-DOCTOR-1), asserted exactly:
+    """Current behavior, asserted exactly:
 
     `sm setup --mode local` still writes a local config, prints the inherited-variable
     warning naming every undecided variable, then the post-setup doctor FAILs on the
-    inherited-variable row and the unreachable service, so setup exits 1.
+    inherited-variable row, so setup exits 1.
     """
     r = step_setup_local(sb, home, proj, port, POISON)
     text = out_of(r)
@@ -523,11 +634,63 @@ def step_poison_doctor(sb, home, proj, port) -> str:
         by.get("Mode", ("", ""))[0] == "warn" and "SMARTMEMORY_MODE" in by["Mode"][1],
         "Mode row does not name SMARTMEMORY_MODE",
     )
+    # An unreachable hosted service is "not checked", not a failure of the service.
+    s, d = by.get("SmartMemory service", ("", ""))
     check(
-        by.get("SmartMemory service", ("", ""))[0] == "fail",
-        "service row is not fail for the .invalid API URL",
+        s == "warn" and "unreachable" in d,
+        f"service row for the .invalid API URL is {s!r}: {d[:200]}",
     )
-    return "fail on Inherited vars + SmartMemory service, warn on Mode"
+    return "fail on Inherited vars, warn on Mode and SmartMemory service"
+
+
+def check_round_trip(fake: FakeService, key: str) -> None:
+    """Assert what setup's save, read, search and delete sent to the server."""
+    workspace = FAKE_ME["default_team_id"]
+    calls = [r for r in fake.seen if r.path.startswith("/memory/")]
+    saves = [r for r in calls if (r.method, r.path) == ("POST", "/memory/ingest")]
+    check(len(saves) == 1, f"expected one save, the fake server got {len(saves)}")
+    body = saves[0].body
+    check(
+        isinstance(body, dict)
+        and set(body) == {"content", "context"}
+        and str(body["content"]).strip() != ""
+        and body["context"] == {"origin": "cli:add", "memory_type": "episodic"},
+        f"the save sent {body!r}",
+    )
+    reads = [r for r in calls if r.method == "GET"]
+    searches = [r for r in calls if r.path == "/memory/search"]
+    deletes = [r for r in calls if r.method == "DELETE"]
+    check(bool(reads), "the saved note was never read back")
+    check(
+        bool(searches) and searches[0].body.get("query") == body["content"],
+        "the saved note was never searched for",
+    )
+    check(
+        len(deletes) == 1 and deletes[0].path == reads[0].path and not fake.items,
+        "the test note was not deleted",
+    )
+    wrong = [
+        f"{r.method} {r.path}"
+        for r in calls
+        if r.auth != f"Bearer {key}" or r.workspace != workspace
+    ]
+    check(not wrong, f"wrong key or workspace header on {wrong}")
+
+
+def step_plain_local(sb, home, proj, port) -> str:
+    """A plain install that offers ``lite`` refuses local mode and changes nothing."""
+    config = home / ".config" / "smartmemory" / "config.toml"
+    before = config.read_bytes() if config.exists() else None
+    r = step_setup_local(sb, home, proj, port)
+    text = out_of(r)
+    check(r.returncode == 1, f"expected exit 1, got {r.returncode}\n{tail(text, 20)}")
+    for want in (LITE_MISSING, 'pip install "smartmemory[lite]"'):
+        check(want in text, f"setup did not say {want!r}\n{tail(text, 20)}")
+    check(
+        (config.read_bytes() if config.exists() else None) == before,
+        "setup changed the config file although it refused",
+    )
+    return "local mode refused with the install message"
 
 
 def step_remote_setup(sb, home, proj, port, fake: FakeService) -> str:
@@ -559,12 +722,13 @@ def step_remote_setup(sb, home, proj, port, fake: FakeService) -> str:
         'mode = "remote"' in cfg and fake.url in cfg,
         "config file is not remote against the fake server",
     )
-    me = [a for p, a in fake.seen if p == "/auth/me"]
+    check_round_trip(fake, key)
+    me = [r.auth for r in fake.seen if r.path == "/auth/me"]
     check(
         me and me[0] == f"Bearer {key}",
         "fake server did not get the bearer key on /auth/me",
     )
-    return f"authenticated as {FAKE_ME['email']}, team {FAKE_ME['default_team_id']}"
+    return f"authenticated as {FAKE_ME['email']}, test note saved, read, found, deleted"
 
 
 def step_remote_doctor(sb, home, proj, port, fake: FakeService) -> str:
@@ -627,10 +791,104 @@ def step_cleanup(
     return "kept " + str(sb.root) if keep else "temp dir removed"
 
 
+# ── Arms ──────────────────────────────────────────────────────────────────────
+
+
+def remote_arm(sb: Sandbox, fake: FakeService, homes: list) -> None:
+    home, proj = new_home(sb, "remote")
+    port = free_port()
+    homes.append((home, proj, port))
+    if run_step("remote-setup", lambda: step_remote_setup(sb, home, proj, port, fake)):
+        run_step(
+            "remote-doctor", lambda: step_remote_doctor(sb, home, proj, port, fake)
+        )
+    else:
+        skip("remote-doctor", "remote-setup failed")
+
+
+def local_arm(sb: Sandbox, homes: list) -> None:
+    state: dict = {}
+    home, proj = new_home(sb, "main")
+    homes.append((home, proj, sb.port))
+    if run_step(
+        "setup-local",
+        lambda: (
+            decide_harness(sb, home, proj, sb.port),
+            assert_setup_ok(sb, step_setup_local(sb, home, proj, sb.port), sb.port),
+        )[1],
+    ):
+        run_step(
+            "doctor",
+            lambda: assert_doctor_clean(*run_doctor(sb, home, proj, sb.port)),
+        )
+        if run_step("add", lambda: step_add(sb, home, proj, state)):
+            run_step("search", lambda: step_search(sb, home, proj, state))
+        else:
+            skip("search", "add failed")
+        run_step("decision", lambda: step_decision(sb, home, proj))
+    else:
+        for n in ("doctor", "add", "search", "decision"):
+            skip(n, "setup-local failed")
+
+    phome, pproj = new_home(sb, "poison")
+    pport = free_port()
+    homes.append((phome, pproj, pport))
+    run_step(
+        "poison-setup",
+        lambda: (
+            decide_harness(sb, phome, pproj, pport),
+            step_poison_setup(sb, phome, pproj, pport, state),
+        )[1],
+    )
+    run_step("poison-doctor", lambda: step_poison_doctor(sb, phome, pproj, pport))
+
+
+def run_checks(
+    sb: Sandbox, wheel: Path, core: Path | None, fake: FakeService, homes: list
+) -> None:
+    """Plain install and remote arm first, then what local mode needs and its arm."""
+    local_steps = ("setup-local", "doctor", "add", "search", "decision")
+    local_steps += ("poison-setup", "poison-doctor")
+    ok = run_step("venv", lambda: step_venv(sb, sb.py))
+    ok = ok and run_step("install", lambda: step_install(sb, wheel, core, False))
+    if not ok:
+        for n in ("plain-local", "remote-setup", "remote-doctor", "install-lite"):
+            skip(n, "install failed")
+        for n in local_steps:
+            skip(n, "install failed")
+        return
+    lite = offers_extra(wheel, "lite")
+    if lite:
+        home, proj = new_home(sb, "plain")
+        port = free_port()
+        homes.append((home, proj, port))
+        run_step(
+            "plain-local",
+            lambda: (
+                decide_harness(sb, home, proj, port),
+                step_plain_local(sb, home, proj, port),
+            )[1],
+        )
+    else:
+        skip("plain-local", "the wheel offers no lite extra")
+    remote_arm(sb, fake, homes)
+    if not lite:
+        skip("install-lite", "the wheel offers no lite extra")
+    elif not run_step("install-lite", lambda: step_install(sb, wheel, core, True)):
+        for n in local_steps:
+            skip(n, "install-lite failed")
+        return
+    local_arm(sb, homes)
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--lite-spec"] and len(argv) == 2:
+        print(lite_spec(Path(argv[1])))
+        return 0
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument(
         "--wheel", required=True, type=Path, help="built smartmemory CLI wheel"
@@ -689,77 +947,9 @@ def main(argv=None) -> int:
     fake = FakeService()
     fake.start()
     homes: list[tuple[Path, Path, int]] = []
-    state: dict = {}
+    core = args.core.resolve() if args.core else None
     try:
-        ok = run_step("venv", lambda: step_venv(sb, args.python))
-        ok = ok and run_step(
-            "install",
-            lambda: step_install(sb, wheel, args.core.resolve() if args.core else None),
-        )
-        if not ok:
-            for n in (
-                "setup-local",
-                "doctor",
-                "add",
-                "search",
-                "decision",
-                "poison-setup",
-                "poison-doctor",
-                "remote-setup",
-                "remote-doctor",
-            ):
-                skip(n, "install failed")
-        else:
-            home, proj = new_home(sb, "main")
-            homes.append((home, proj, sb.port))
-            if run_step(
-                "setup-local",
-                lambda: (
-                    decide_harness(sb, home, proj, sb.port),
-                    assert_setup_ok(
-                        sb, step_setup_local(sb, home, proj, sb.port), sb.port
-                    ),
-                )[1],
-            ):
-                run_step(
-                    "doctor",
-                    lambda: assert_doctor_clean(*run_doctor(sb, home, proj, sb.port)),
-                )
-                if run_step("add", lambda: step_add(sb, home, proj, state)):
-                    run_step("search", lambda: step_search(sb, home, proj, state))
-                else:
-                    skip("search", "add failed")
-                run_step("decision", lambda: step_decision(sb, home, proj))
-            else:
-                for n in ("doctor", "add", "search", "decision"):
-                    skip(n, "setup-local failed")
-
-            phome, pproj = new_home(sb, "poison")
-            pport = free_port()
-            homes.append((phome, pproj, pport))
-            run_step(
-                "poison-setup",
-                lambda: (
-                    decide_harness(sb, phome, pproj, pport),
-                    step_poison_setup(sb, phome, pproj, pport, state),
-                )[1],
-            )
-            run_step(
-                "poison-doctor", lambda: step_poison_doctor(sb, phome, pproj, pport)
-            )
-
-            rhome, rproj = new_home(sb, "remote")
-            rport = free_port()
-            homes.append((rhome, rproj, rport))
-            if run_step(
-                "remote-setup", lambda: step_remote_setup(sb, rhome, rproj, rport, fake)
-            ):
-                run_step(
-                    "remote-doctor",
-                    lambda: step_remote_doctor(sb, rhome, rproj, rport, fake),
-                )
-            else:
-                skip("remote-doctor", "remote-setup failed")
+        run_checks(sb, wheel, core, fake, homes)
     finally:
         run_step("cleanup", lambda: step_cleanup(sb, homes, fake, args.keep))
 
