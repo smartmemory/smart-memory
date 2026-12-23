@@ -109,6 +109,71 @@ def test_item_id_is_read_from_sm_add_output(printed, found):
     assert (match.group(0) if match else None) == found
 
 
+def _shell_function(source, name):
+    start = source.index(name + "() {")
+    return source[start : source.index("\n}\n", start) + 3]
+
+
+@pytest.mark.parametrize("stream", [1, 2], ids=["stdout", "stderr"])
+def test_find_note_judges_the_search_attempts_that_miss(tmp_path, stream):
+    source = (SCRIPT.parent / "check_install.sh").read_text()
+    (tmp_path / "a" / "proj").mkdir(parents=True)
+    stubs = f"""set -euo pipefail
+ROOT="$1"; CHECK_WARNING=1
+sleep() {{ :; }}
+arm_env() {{
+    if [ ! -e "$ROOT/first" ]; then
+        : > "$ROOT/first"
+        echo "WARNING: settings this project has not reviewed: X" >&{stream}
+        echo "[]"
+    else
+        echo '[{{"content": "a note"}}]'
+    fi
+}}
+"""
+    functions = "".join(
+        _shell_function(source, name) for name in ("no_unreviewed_warning", "find_note")
+    )
+    result = subprocess.run(
+        ["bash", "-c", f'{stubs}{functions}find_note a "a note"', "-", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "warned about an unreviewed inherited setting" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "extra,wanted", [("lite", "smartmemory[lite]"), ("dev", "smartmemory")]
+)
+def test_published_check_installs_lite_when_offered(tmp_path, extra, wanted):
+    source = (SCRIPT.parent / "check_published.sh").read_text()
+    start = source.index("clean python -m pip download")
+    end = source.index("\n", source.index('"$want_spec"\n', start)) + 1
+    wheel = tmp_path / "made.whl"
+    with zipfile.ZipFile(wheel, "w") as z:
+        z.writestr("smartmemory-9.dist-info/METADATA", f"Provides-Extra: {extra}\n")
+    stubs = f"""set -euo pipefail
+ROOT="$1"; CHECKS="{SCRIPT.parent}"
+clean() {{
+    case "$*" in
+        *"pip download"*) mkdir "$ROOT/offered"; cp "$ROOT/made.whl" "$ROOT/offered/smartmemory-9-py3-none-any.whl" ;;
+        *"pip install"*) echo "${{!#}}" > "$ROOT/installed" ;;
+        *) "$@" ;;
+    esac
+}}
+"""
+    result = subprocess.run(
+        ["bash", "-c", stubs + source[start:end], "-", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "installed").read_text() == wanted + "\n"
+
+
 @pytest.mark.parametrize("name", ["check_install.sh", "check_published.sh"])
 @pytest.mark.parametrize(
     "printed,passes",

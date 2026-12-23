@@ -3,7 +3,8 @@
 A ``SMARTMEMORY_*`` variable exported in ``~/.zshrc`` for one project silently
 steers every ``sm`` command in every other project (owner demo, 2026-10-17).
 This module answers "which ones are set, where were they exported, and what has
-this project decided about them". It never reads, stores or returns a value.
+this project decided about them". It never stores or returns a value. The one
+value it reads is ``SMARTMEMORY_BILLING_MODE``, to tell SmartMemory's own binding apart.
 
 ``inherited_vars`` is the interface SETUP-DOCTOR-1 calls. The per-project
 decisions it reports are written by ``smartmemory_app.env_pin`` into the user
@@ -28,7 +29,6 @@ from pathlib import Path
 from typing import Mapping
 
 import click
-from smartmemory.billing.mode import BILLING_MODE_ENV, BillingMode
 
 log = logging.getLogger(__name__)
 
@@ -65,7 +65,9 @@ class InheritedVar:
 
 # What every Lite entry binds itself (``billing_mode.bind_lite_billing_mode``).
 # It reaches child processes too, so it is told apart by value, not by process.
-OWN_BINDINGS = {BILLING_MODE_ENV: BillingMode.LOCAL.value}
+# Spelled out, not imported from core: this module is loaded by ``cli`` at import time, where a
+# broken core must not fail a second time, and hooks start the CLI often.
+OWN_BINDINGS = {"SMARTMEMORY_BILLING_MODE": "local"}
 
 
 def is_own_binding(name: str, value: str | None) -> bool:
@@ -76,7 +78,9 @@ def is_own_binding(name: str, value: str | None) -> bool:
 def inherited_names(environ: Mapping[str, str]) -> list[str]:
     """The SMARTMEMORY_* settings in ``environ`` that SmartMemory did not bind itself."""
     return [
-        n for n, v in environ.items() if _is_setting(n) and not is_own_binding(n, v)
+        n
+        for n in environ
+        if _is_setting(n) and not (n in OWN_BINDINGS and is_own_binding(n, environ[n]))
     ]
 
 
@@ -101,8 +105,8 @@ def inherited_vars(
     ``environ`` defaults to the process environment as inherited, before this
     project's ignore/override decisions were applied. ``home`` is where shell
     startup files and the user config are looked up (default: the real home).
-    ``project_dir`` defaults to the current directory. Values are never read
-    from ``environ`` and never returned.
+    ``project_dir`` defaults to the current directory. Of the SMARTMEMORY_* values in
+    ``environ`` only ``SMARTMEMORY_BILLING_MODE`` is read, and none is returned.
     """
     if environ is None:
         names = (

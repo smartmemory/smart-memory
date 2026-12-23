@@ -209,16 +209,19 @@ save() {  # arm, text
 }
 
 find_note() {  # arm, text: enrichment is async, so retry for two minutes
-    local _
+    local _ rc
     for _ in $(seq 60); do
-        if ( cd "$ROOT/$1/proj"; arm_env "$1" timeout 120 sm search "$2" --json --top-k 10 ) \
-            >"$ROOT/$1/search.out" 2>"$ROOT/$1/search.err" &&
+        rc=0
+        ( cd "$ROOT/$1/proj"; arm_env "$1" timeout 120 sm search "$2" --json --top-k 10 ) \
+            >"$ROOT/$1/search.out" 2>"$ROOT/$1/search.err" || rc=$?
+        # every attempt: the next one overwrites both files
+        no_unreviewed_warning "$ROOT/$1/search.out" "$ROOT/$1/search.err" || return 1
+        if [ "$rc" = 0 ] &&
             python3 -I -c 'import json,sys
 raw = open(sys.argv[1]).read()
 sys.exit(0 if any(h.get("content") == sys.argv[2] for h in json.loads(raw[raw.find("["):])) else 1)' \
                 "$ROOT/$1/search.out" "$2" 2>/dev/null; then
             cat "$ROOT/$1/search.err" >&2
-            no_unreviewed_warning "$ROOT/$1/search.out" "$ROOT/$1/search.err" || return 1
             echo "found: $2"; return 0
         fi
         sleep 2

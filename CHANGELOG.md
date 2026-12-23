@@ -1,3 +1,9 @@
+## Unreleased - The released 2.0.28 post releases are on main (LITE-WRAPPER-POST-RELEASE-1)
+
+- change: main carries what 2.0.28.post1 and 2.0.28.post2 shipped, and its version is 2.0.28.post3, which is not a released one. `tokenizers>=0.15,<1` is a requirement of the `lite` extra, and the MCP pin is `smartmemory-mcp==2.0.13`.
+- fix: the install and upgrade check looks for the unreviewed-setting warning on every search attempt, and the published check installs `smartmemory[lite]` when the wheel PyPI offers has that extra.
+- fix: finding inherited settings reads only the value of `SMARTMEMORY_BILLING_MODE` and no longer imports core to do it.
+
 ## Unreleased - A plain install and an upgrade can be checked on a clean machine (LITE-WRAPPER-POST-RELEASE-1, 2026-12-23)
 
 - test: `scripts/check_install.sh` runs three cases in a clean Linux container, saving and searching a note in each: a plain install of a wrapper wheel, an upgrade from a published wrapper that has `tokenizers<1`, and a repair of a published wrapper whose local setup fails on `tokenizers` 1.x. Each case prints the installed `tokenizers` version, all three run, and any failure fails the check. The "Fresh install check" workflow has a second job, started by hand, that runs it for a given commit and versions. No runtime change.
@@ -6,7 +12,7 @@
 ## Unreleased - A wrapper-only post release can be cut (LITE-WRAPPER-POST-RELEASE-1)
 
 - change: `scripts/release.sh` accepts a wrapper version equal to the core pin, or the core pin plus `.postN` (N from 1). It refuses `.devN`, pre-release and `+local` additions, `.post0`, a core pin with `.postN`, and a missing or non-exact core pin. `.github/workflows/publish.yml` still requires equal versions.
-- fix: the release check reads only the headers of the wheel's own METADATA (Name, Version, requirements), so text in the description no longer counts as a dependency. It compares them with `project.dependencies`, takes the core pin in one spelling (`smartmemory-core[extras]==X`, no spaces), refuses a second core requirement under another spelling of the name, and uploads only the wheel it checked.
+- fix: the release check reads only the headers of the wheel's own METADATA (Name, Version, requirements), so text in the description no longer counts as a dependency. It compares them with `project.dependencies`, takes the core pin in one spelling (`smartmemory-core[extras]==X`, no spaces), refuses a second base requirement under another spelling of the name, and uploads only the wheel it checked.
 
 ## Unreleased - Project labels hold on edge paths (BUG-LITE-WORKSPACE-TAG-SAVE-REFUSED-1, 2026-12-22)
 
@@ -59,6 +65,20 @@
 - Local mode without the Lite extra (including an upgraded install whose config says local) stops with one message naming `pip install "smartmemory[lite]"`, exits non-zero and leaves the config untouched.
 - A run before setup no longer writes a local config by itself. It writes nothing, points to `smartmemory setup` and the Lite extra, and exits non-zero without prompting.
 - The startup install check no longer reports the missing local storage libraries as a failure on a plain install (no `Native usearch: FAIL` line, no install-failure report). It shows one row naming the Lite extra.
+
+## 2.0.28.post2
+
+- MCP pin `smartmemory-mcp==2.0.13`: a decision you state through an assistant is recorded as stated by you, with its reason and the alternatives you rejected, and the replies name the saved decision. The MCP changelog lists all changes and known limits.
+- Fixed: every Lite command warned that the project had not reviewed `SMARTMEMORY_BILLING_MODE`, a value SmartMemory sets itself. The value `local` is no longer reported, asked about or listed by `sm doctor` and `sm env`. A stored `ignore` for it now leaves the mode `local`. Any other value you set is reported as before.
+- Wrapper-only release: core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.28`, `tokenizers>=0.15,<1` and client range are the same as in 2.0.28.post1.
+- `scripts/release.sh` ends with the command that installs the released version from PyPI and checks it.
+
+## 2.0.28.post1
+
+- Fixed: on a new install, `sm setup --mode local` stopped with `Embedding model could not be loaded: 'tokenizers.Tokenizer' object has no attribute 'enable_truncation'`. `tokenizers` 1.0.0, published on 15 December 2026, removed that call. This release requires `tokenizers>=0.15,<1`, and upgrading to it replaces a 1.x already installed.
+- Wrapper-only release: MCP pin `smartmemory-mcp==2.0.12`, core pin `smartmemory-core[lite,wikipedia,typescript]==2.0.28` and client range are the same as in 2.0.28.
+- `scripts/release.sh` accepts the core pin plus `.postN` (N from 1) as the wrapper version.
+- The release check reads only the headers of the wheel's own METADATA (Name, Version, requirements), so text in the description no longer counts as a dependency. It compares them with `project.dependencies`, takes the core pin in one spelling (`smartmemory-core[extras]==X`, no spaces), refuses a second core requirement under another spelling of the name, and uploads only the wheel it checked.
 
 ## 2.0.28
 

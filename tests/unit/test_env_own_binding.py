@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 import pytest
-from smartmemory.billing.mode import BILLING_MODE_ENV
+from smartmemory.billing.mode import BILLING_MODE_ENV, BillingMode
 
 from smartmemory_app import env_pin, env_sources
 from smartmemory_app.env_sources import inherited_vars
@@ -74,6 +74,34 @@ def test_user_set_enforce_is_reported(clean, monkeypatch):
     out = _python(CLI, "config")
     assert "has not reviewed" in out.stderr and BILLING_MODE_ENV in out.stderr
     assert "enforce" not in out.stderr, "values are never printed"
+
+
+def test_own_binding_matches_core():
+    assert env_sources.OWN_BINDINGS == {BILLING_MODE_ENV: BillingMode.LOCAL.value}
+
+
+def test_env_check_loads_without_core_billing():
+    _python(
+        "import sys\n"
+        "sys.modules['smartmemory.billing.mode'] = None  # importing it now raises\n"
+        "import smartmemory_app.cli, smartmemory_app.env_pin\n"
+    )
+
+
+def test_only_the_billing_value_is_read():
+    read = []
+
+    class Environ(dict):
+        def __getitem__(self, name):
+            read.append(name)
+            return super().__getitem__(name)
+
+        def items(self):
+            raise AssertionError("values read")
+
+    environ = Environ({"SMARTMEMORY_API_KEY": "x", BILLING_MODE_ENV: "local"})
+    assert env_sources.inherited_names(environ) == ["SMARTMEMORY_API_KEY"]
+    assert read == [BILLING_MODE_ENV]
 
 
 def test_own_binding_is_not_listed(clean):

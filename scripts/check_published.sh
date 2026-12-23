@@ -5,6 +5,7 @@ set -euo pipefail
 [ "$#" = 1 ] && [[ "$1" =~ ^[0-9]+(\.[0-9]+)*(\.post[1-9][0-9]*)?$ ]] || { echo "FATAL: usage: $0 EXPECTED_VERSION" >&2; exit 2; }
 [ "$(uname -s)" = Linux ] || { echo "FATAL: Linux container only" >&2; exit 2; }
 WANT=$1
+CHECKS="$(cd "$(dirname "$0")" && pwd)"  # before the cd below
 ROOT="$(mktemp -d)"
 mkdir -p "$ROOT/home" "$ROOT/proj"
 python3 -m venv "$ROOT/venv"
@@ -14,7 +15,14 @@ clean() {
         SMARTMEMORY_CRASH_REPORTS=0 "$@"
 }
 cd "$ROOT/proj"
-clean python -m pip install -q --no-cache-dir smartmemory
+# Local mode needs the `lite` extra when the wheel PyPI offers has one (fresh_install_check.py has the rule).
+clean python -m pip download -q --no-cache-dir --no-deps --only-binary=:all: -d "$ROOT/offered" smartmemory
+offered=("$ROOT"/offered/smartmemory-*.whl)
+[ "${#offered[@]}" = 1 ] || { echo "FATAL: expected one downloaded smartmemory wheel" >&2; exit 2; }
+spec="$(clean python -I "$CHECKS/fresh_install_check.py" --lite-spec "${offered[0]}")"
+want_spec="smartmemory${spec#"${offered[0]}"}"
+echo "installing from PyPI: $want_spec"
+clean python -m pip install -q --no-cache-dir "$want_spec"
 clean python -I - "$WANT" <<'PY'
 import sys
 from importlib.metadata import version
