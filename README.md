@@ -155,7 +155,7 @@ Using Cursor as your editor? `smartmemory setup --for cursor` configures it in o
 
 The SmartMemory Obsidian plugin brings the same memory to your vault: every note becomes a structured memory with extracted entities, entity chips link every note that mentions the same person or project, a graph pane shows the neighborhood around the active note, and `Cmd+Shift+R` runs multi-hop semantic search across the whole vault. It can also propose `[[wikilinks]]` for entity mentions and warn you inline when a note contradicts something newer.
 
-The plugin uses a SmartMemory account (free tier: 1,000 notes, 200 searches per day). For access, write to support@smartmemory.ai, then paste your API key from [www.smartmemory.ai](https://www.smartmemory.ai) into Settings → SmartMemory.
+The plugin uses a SmartMemory account (free tier: 10,000 notes, 200 searches per day). For access, write to support@smartmemory.ai, then paste your API key from [www.smartmemory.ai](https://www.smartmemory.ai) into Settings → SmartMemory.
 
 ## What happens when you add a memory
 
