@@ -1372,6 +1372,24 @@ class UpdateRequest(BaseModel):
     write_mode: Optional[str] = "merge"  # 'merge' | 'replace'
 
 
+def _empties_fields(props: dict) -> dict:
+    """The keyword that makes core empty the fields a person emptied (BUG-PATCH-CLEAR-FIELD-DROPPED-1), or nothing
+    when no value is empty. An older core has no such keyword: the empty value is then handled as that core does."""
+    try:
+        from smartmemory.save.clear_fields import holds_empty
+    except ImportError:
+        if any(value in (None, "", {}) for value in props.values()):
+            log.warning(
+                "This core version cannot empty a field of a note; the old value may stay"
+            )
+        return {}
+    return (
+        {"clear_empty": True}
+        if any(holds_empty(value) for value in props.values())
+        else {}
+    )
+
+
 @api.patch("/{memory_id}")
 def update_memory_item(memory_id: str, body: UpdateRequest) -> dict:
     """Update a memory's properties. Maps to SmartMemory.update_properties.
@@ -1403,9 +1421,28 @@ def update_memory_item(memory_id: str, body: UpdateRequest) -> dict:
                 props.setdefault(k, v)
         try:
             mem.update_properties(
-                memory_id, props, write_mode=body.write_mode or "merge"
+                memory_id,
+                props,
+                write_mode=body.write_mode or "merge",
+                **_empties_fields(props),
             )
         except ValueError as e:
+            if getattr(e, "error_code", None) == "field_not_clearable":
+                # BUG-PATCH-CLEAR-FIELD-DROPPED-1: the hosted service's 422, and nothing was written.
+                name = e.field.split(".")[0]
+                field = f"metadata.{e.field}"
+                if name in (body.properties or {}):
+                    field = f"properties.{e.field}"
+                elif name == "content" and body.content is not None:
+                    field = "content"
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "error_code": e.error_code,
+                        "field": field,
+                        "message": str(e),
+                    },
+                )
             # smart_memory.py:2012 → memory/pipeline/stages/crud.py:409 raises
             # ValueError("Node {item_id} not found in graph.") on missing item.
             # Match on the message so other ValueError categories (validation

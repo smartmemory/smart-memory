@@ -1,3 +1,10 @@
+## Unreleased - Emptying a field of a local note empties it (BUG-PATCH-CLEAR-FIELD-DROPPED-1)
+
+- fix: the local daemon's `PATCH /memory/{id}` answered `updated: true` and could keep the old value or store an empty one. `null`, `""` and `{}` now remove the field.
+- feature: a field that may not be emptied (the text, the type, dates the product sets) is answered with 422 `field_not_clearable`, which names it. Nothing is changed.
+- Needs the core change of the same id. With an older core the daemon logs a warning and does as before.
+- test: `tests/unit/test_patch_empties_field.py`.
+
 ## Unreleased - The README says what evolution does in lite mode (BUG-LITE-EVOLUTION-SAYS-DONE-WHEN-NOTHING-RAN-1)
 
 - docs: the README said evolution runs in the background in lite mode. It does not: it is off by default and nothing schedules it. No code change.
