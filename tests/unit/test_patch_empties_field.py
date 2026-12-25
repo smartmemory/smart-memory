@@ -72,3 +72,38 @@ def test_an_emptied_text_is_422_and_named_content(monkeypatch):
         _patch(monkeypatch, _Memory(refuse="content"), content="")
     assert refused.value.status_code == 422
     assert refused.value.detail["field"] == "content"
+
+
+def test_a_core_that_cannot_empty_a_field_is_refused_and_nothing_is_written(
+    monkeypatch,
+):
+    monkeypatch.setattr(local_api, "_core_holds_empty", None)
+    for fields in (
+        {"properties": {"collection": ""}},
+        {"metadata": {"collection": None, "place": "Berlin"}},
+        {"metadata": {"a": {"b": {}}}},
+    ):
+        memory = _Memory()
+        with pytest.raises(HTTPException) as refused:
+            _patch(monkeypatch, memory, **fields)
+        assert refused.value.status_code == 501
+        assert refused.value.detail["error_code"] == "empty_fields_unsupported"
+        assert "Nothing was changed" in refused.value.detail["message"]
+        assert memory.calls == []
+
+
+def test_a_core_that_cannot_empty_a_field_still_takes_an_edit_without_one(monkeypatch):
+    monkeypatch.setattr(local_api, "_core_holds_empty", None)
+    memory = _Memory()
+    answer = _patch(monkeypatch, memory, properties={"tags": [], "map": {"a": 1}})
+    assert answer["updated"] is True
+    assert memory.calls == [({"tags": [], "map": {"a": 1}}, {})]
+
+
+def test_health_says_whether_a_field_can_be_emptied(monkeypatch):
+    from smartmemory_app import viewer_server
+
+    assert viewer_server._capabilities("lite")["empty_fields"] is True
+    assert viewer_server._capabilities("remote")["empty_fields"] is False
+    monkeypatch.setattr(local_api, "_core_holds_empty", None)
+    assert viewer_server._capabilities("lite")["empty_fields"] is False

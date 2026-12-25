@@ -43,6 +43,12 @@ from smartmemory_app.search_collapse import collapse_to_parents, pool_size, scop
 from smartmemory_app.local_decisions import create_decision
 from smartmemory_app.storage import StoreClosingError, get_memory, store_in_use
 
+try:
+    from smartmemory.save.clear_fields import holds_empty as _core_holds_empty
+except ImportError:
+    # An older core: a PATCH that empties a field is refused, see _empties_fields.
+    _core_holds_empty = None
+
 log = logging.getLogger(__name__)
 
 # DIST-DAEMON-1: All endpoints serialize through this lock. Uvicorn runs sync
@@ -1384,21 +1390,36 @@ def _field_values(props: dict) -> list:
     return values
 
 
+def can_empty_fields() -> bool:
+    """Whether the installed core can empty a field of a note. Shown as ``capabilities.empty_fields`` in /health."""
+    return _core_holds_empty is not None
+
+
+def _holds_empty(value: Any) -> bool:
+    """Core's reading of an empty value, or the same rule when the installed core has none."""
+    if _core_holds_empty is not None:
+        return _core_holds_empty(value)
+    if value is None or value == "" or value == {}:
+        return True
+    return isinstance(value, dict) and any(_holds_empty(v) for v in value.values())
+
+
 def _empties_fields(props: dict) -> dict:
     """The keyword that makes core empty the fields a person emptied (BUG-PATCH-CLEAR-FIELD-DROPPED-1), or nothing
-    when no value is empty. An older core has no such keyword: the empty value is then handled as that core does."""
-    try:
-        from smartmemory.save.clear_fields import holds_empty
-    except ImportError:
-        if any(value in (None, "", {}) for value in _field_values(props)):
-            log.warning(
-                "This core version cannot empty a field of a note; the old value may stay"
-            )
+    when no value is empty. A core that cannot do it is answered with 501 before anything is written: it would keep
+    the old value, and the caller would read ``updated: true``."""
+    if not any(_holds_empty(value) for value in _field_values(props)):
         return {}
-    return (
-        {"clear_empty": True}
-        if any(holds_empty(value) for value in _field_values(props))
-        else {}
+    if can_empty_fields():
+        return {"clear_empty": True}
+    log.warning("Refused PATCH /memory: the installed core cannot empty a field")
+    raise HTTPException(
+        status_code=501,
+        detail={
+            "error_code": "empty_fields_unsupported",
+            "message": "The installed smartmemory-core cannot empty a field of a note. Nothing was changed. "
+            "Upgrade smartmemory, or send the edit without the empty values.",
+        },
     )
 
 
