@@ -2,6 +2,10 @@
 
 - docs: the README no longer lists `TemporalAgingEvolver`. The core release that removes it ignores its name in old settings with one warning, and notes it already wrote stay readable.
 
+## Unreleased - doctor counts vectors that are not in the index file yet (BUG-LITE-DOCTOR-MISCOUNTS-WAITING-VECTORS-1)
+
+- fix: newer versions of the core library keep new vectors in the database for a while before writing them to the index file. `smartmemory doctor` now counts them, so a healthy store no longer reports a missing index file or a large count mismatch, and no longer tells you to reindex. Deleted notes are not counted. Vectors that are really missing still warn. Doctor only reads the store.
+
 ## Unreleased - The released 2.0.28 post releases are on main (LITE-WRAPPER-POST-RELEASE-1)
 
 - change: main carries what 2.0.28.post1 and 2.0.28.post2 shipped, and its version is 2.0.28.post3, which is not a released one. `tokenizers>=0.15,<1` is a requirement of the `lite` extra, and the MCP pin is `smartmemory-mcp==2.0.13`.
