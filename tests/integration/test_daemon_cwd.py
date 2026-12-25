@@ -61,17 +61,19 @@ def test_spawn_argv_and_cwd_table(tmp_path, monkeypatch):
     data = tmp_path / "data"
     data.mkdir()
     _stub_start(monkeypatch, data)
+    seen = _capture(monkeypatch, daemon.start_daemon)
+    assert seen["argv"][:2] == [sys.executable, "-P"], "daemon"
+    assert seen["cwd"] == str(data), "daemon"
+    # The worker's start is core's, which reports a failed start instead of raising it.
+    launched = []
     monkeypatch.setattr(
-        "smartmemory.pipeline.work_graph.spawn.worker_is_running", lambda d: False
+        "smartmemory.utils.process.subprocess.Popen",
+        lambda argv, **kwargs: launched.append((argv, kwargs["cwd"])),
     )
-    rows = [
-        ("daemon", daemon.start_daemon),
-        ("worker", daemon._start_workers),
-    ]
-    for name, call in rows:
-        seen = _capture(monkeypatch, call)
-        assert seen["argv"][:2] == [sys.executable, "-P"], name
-        assert seen["cwd"] == str(data), name
+    daemon._start_workers()
+    assert [(argv[:2], cwd) for argv, cwd in launched] == [
+        ([sys.executable, "-P"], str(data.resolve()))
+    ], "worker"
     # The hook-queue capture worker spawn (capture_queue.spawn_successor) follows the same rule.
     captures = data / "captures"
     captures.mkdir()
