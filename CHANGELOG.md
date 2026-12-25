@@ -1,3 +1,7 @@
+## Unreleased - The README says what evolution does in lite mode (BUG-LITE-EVOLUTION-SAYS-DONE-WHEN-NOTHING-RAN-1)
+
+- docs: the README said evolution runs in the background in lite mode. It does not: it is off by default and nothing schedules it. No code change.
+
 ## Unreleased - doctor counts vectors that are not in the index file yet (BUG-LITE-DOCTOR-MISCOUNTS-WAITING-VECTORS-1)
 
 - fix: newer versions of the core library keep new vectors in the database for a while before writing them to the index file. `smartmemory doctor` now counts them, so a healthy store no longer reports a missing index file or a large count mismatch, and no longer tells you to reindex. Deleted notes are not counted. Vectors that are really missing still warn. Doctor only reads the store.
