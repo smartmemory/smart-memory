@@ -44,6 +44,17 @@ def test_an_edit_without_an_empty_value_is_sent_as_before(monkeypatch):
     assert memory.calls == [({"tags": [], "importance": 0, "done": False}, {})]
 
 
+def test_a_metadata_layer_left_empty_by_the_workspace_strip_empties_nothing(
+    monkeypatch,
+):
+    memory = _Memory()
+    _patch(monkeypatch, memory, properties={"metadata": {"workspace_id": "ws-other"}})
+    assert memory.calls == [({"metadata": {}}, {})]
+    memory = _Memory()
+    _patch(monkeypatch, memory, properties={"metadata": {"collection": ""}})
+    assert memory.calls[0][1] == {"clear_empty": True}
+
+
 def test_a_field_that_may_not_be_emptied_is_422_and_named(monkeypatch):
     for shape in ("properties", "metadata"):
         with pytest.raises(HTTPException) as refused:

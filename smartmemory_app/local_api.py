@@ -1372,20 +1372,32 @@ class UpdateRequest(BaseModel):
     write_mode: Optional[str] = "merge"  # 'merge' | 'replace'
 
 
+def _field_values(props: dict) -> list:
+    """The values of the fields a PATCH names. A ``metadata`` map is a layer core lifts onto the note, not a field, so
+    one left empty by ``without_caller_workspace`` empties nothing."""
+    values = []
+    for key, value in props.items():
+        if key == "metadata" and isinstance(value, dict):
+            values.extend(_field_values(value))
+        else:
+            values.append(value)
+    return values
+
+
 def _empties_fields(props: dict) -> dict:
     """The keyword that makes core empty the fields a person emptied (BUG-PATCH-CLEAR-FIELD-DROPPED-1), or nothing
     when no value is empty. An older core has no such keyword: the empty value is then handled as that core does."""
     try:
         from smartmemory.save.clear_fields import holds_empty
     except ImportError:
-        if any(value in (None, "", {}) for value in props.values()):
+        if any(value in (None, "", {}) for value in _field_values(props)):
             log.warning(
                 "This core version cannot empty a field of a note; the old value may stay"
             )
         return {}
     return (
         {"clear_empty": True}
-        if any(holds_empty(value) for value in props.values())
+        if any(holds_empty(value) for value in _field_values(props))
         else {}
     )
 
