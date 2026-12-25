@@ -516,12 +516,12 @@ When an LLM API key is available, the daemon runs **two-tier ingestion**:
 - **Tier 1 (sync, fast):** spaCy + EntityRuler extracts entities immediately and returns the item ID
 - **Tier 2 (async, slower):** A background drain thread runs LLM extraction and adds net-new entities and relations
 
-This means `sm add` returns after the fast pass while quality improves in the background.
+This means `sm add` returns after the fast pass while quality improves in the background. In lite mode the `ground` and `evolve` stages are off by default.
 
 ### What makes it different
 
 - **Self-learning EntityRuler**: Pattern-matching NER that improves with use. LLM discoveries feed back into rules
-- **Memory evolution**: Built-in evolvers transform memories over time, promoting stable facts, decaying stale ones, and tracking what you actually use
+- **Memory evolution**: Built-in evolvers can transform memories, promoting stable facts, decaying stale ones, and tracking what you actually use. In lite mode they run only when you call them
 - **Hybrid search**: Graph-structured search plus BM25/embedding RRF fusion with query decomposition for compound queries
 - **Code indexer**: AST-based Python and TypeScript parser with cross-file call resolution, semantic code search, and memory-to-code graph bridging (experimental, off by default)
 - **Two-tier ingestion**: Instant spaCy extraction plus async LLM enrichment
@@ -533,7 +533,7 @@ This means `sm add` returns after the fast pass while quality improves in the ba
 <details>
 <summary><strong>Memory evolution in detail</strong></summary>
 
-SmartMemory includes built-in evolvers that automatically transform memories. In lite mode, evolution runs incrementally in the background.
+SmartMemory includes built-in evolvers that transform memories. In lite mode they do not run by themselves: evolution is off by default and nothing schedules it. You can run a single evolver from Python with `run_evolver(name)`, and where your MCP server lists the evolution tools you can run opinion synthesis, observation synthesis and opinion reinforcement from there. Some evolvers archive memories, which then no longer show up in search.
 
 **Core evolvers** (memory type transitions and lifecycle):
 - **EpisodicToSemanticEvolver**: Promotes stable facts to semantic memory
@@ -576,7 +576,7 @@ SmartMemory features a unified, extensible plugin architecture. All plugins foll
 - **9 Evolvers**: `EpisodicToSemanticEvolver`, `EpisodicDecayEvolver`, `SemanticDecayEvolver`, `EpisodicToZettelEvolver`, `ZettelPruneEvolver`, `ExponentialDecayEvolver`, `InterferenceBasedConsolidationEvolver`, `RetrievalBasedStrengtheningEvolver`, `EvaluationEvolver`
 - **1 Grounder**: `WikipediaGrounder`
 
-**Specialist plugins** (selected by pipeline stage, opt-in feature, or the Studio evolver catalog, not auto-run in the idle cycle):
+**Specialist plugins** (selected by pipeline stage, opt-in feature, or the Studio evolver catalog, not auto-run in the idle cycle. In lite mode there is no idle cycle, so neither set runs on its own):
 - **Extractors**: `GroqExtractor`, `DecisionExtractor`, `ReasoningExtractor`
 - **Enrichers**: `UsageTrackingEnricher`
 - **Evolvers**: `DecisionConfidenceEvolver`, `OpinionSynthesisEvolver`, `ObservationSynthesisEvolver`, `OpinionReinforcementEvolver`, `StaleMemoryEvolver`, `HebbianCoRetrievalEvolver`, `MemoryConsolidationEvolver`, `TemporalAgingEvolver`, `SemanticToProceduralEvolver`, `ProceduralReinforcementEvolver`, `AnchorReconciliationEvolver`
@@ -673,7 +673,7 @@ class SmartMemory:
 
     # Advanced
     def run_clustering(self) -> dict
-    def run_evolution_cycle(self) -> None
+    def run_evolution_cycle(self) -> dict            # runs nothing unless an evolution workflow is set up
     def personalize(self, traits: dict = None, preferences: dict = None) -> None
     def get_all_items_debug(self) -> Dict[str, Any]
     def close(self) -> None
