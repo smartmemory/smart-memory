@@ -16,6 +16,9 @@
 ## Unreleased - The README says what evolution does in lite mode (BUG-LITE-EVOLUTION-SAYS-DONE-WHEN-NOTHING-RAN-1)
 
 - docs: the README said evolution runs in the background in lite mode. It does not: it is off by default and nothing schedules it. No code change.
+## Unreleased - The temporal aging job is removed (BUG-TEMPORAL-AGING-WORSENS-NOTES-1, 2026-12-22)
+
+- docs: the README no longer lists `TemporalAgingEvolver`. The core release that removes it ignores its name in old settings with one warning, and notes it already wrote stay readable.
 
 ## Unreleased - doctor counts vectors that are not in the index file yet (BUG-LITE-DOCTOR-MISCOUNTS-WAITING-VECTORS-1)
 
