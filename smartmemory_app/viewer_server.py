@@ -28,6 +28,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from smartmemory_app.local_api import api as _local_api
+from smartmemory_app.local_api import can_empty_fields
 from smartmemory_app.loopback_gate import LoopbackGate
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -96,6 +97,7 @@ def _capabilities(mode: str) -> dict[str, bool]:
         "lineage": True,
         "links": True,
         "decisions": False,
+        "empty_fields": not remote and can_empty_fields(),
     }
 
 

@@ -43,6 +43,12 @@ from smartmemory_app.search_collapse import collapse_to_parents, pool_size, scop
 from smartmemory_app.local_decisions import create_decision
 from smartmemory_app.storage import StoreClosingError, get_memory, store_in_use
 
+try:
+    from smartmemory.save.clear_fields import holds_empty as _core_holds_empty
+except ImportError:
+    # An older core: a PATCH that empties a field is refused, see _empties_fields.
+    _core_holds_empty = None
+
 log = logging.getLogger(__name__)
 
 # DIST-DAEMON-1: All endpoints serialize through this lock. Uvicorn runs sync
@@ -1372,6 +1378,51 @@ class UpdateRequest(BaseModel):
     write_mode: Optional[str] = "merge"  # 'merge' | 'replace'
 
 
+def _field_values(props: dict) -> list:
+    """The values of the fields a PATCH names. A ``metadata`` map is a layer core lifts onto the note, not a field, so
+    one left empty by ``without_caller_workspace`` empties nothing."""
+    values = []
+    for key, value in props.items():
+        if key == "metadata" and isinstance(value, dict):
+            values.extend(_field_values(value))
+        else:
+            values.append(value)
+    return values
+
+
+def can_empty_fields() -> bool:
+    """Whether the installed core can empty a field of a note. Shown as ``capabilities.empty_fields`` in /health."""
+    return _core_holds_empty is not None
+
+
+def _holds_empty(value: Any) -> bool:
+    """Core's reading of an empty value, or the same rule when the installed core has none."""
+    if _core_holds_empty is not None:
+        return _core_holds_empty(value)
+    if value is None or value == "" or value == {}:
+        return True
+    return isinstance(value, dict) and any(_holds_empty(v) for v in value.values())
+
+
+def _empties_fields(props: dict) -> dict:
+    """The keyword that makes core empty the fields a person emptied (BUG-PATCH-CLEAR-FIELD-DROPPED-1), or nothing
+    when no value is empty. A core that cannot do it is answered with 501 before anything is written: it would keep
+    the old value, and the caller would read ``updated: true``."""
+    if not any(_holds_empty(value) for value in _field_values(props)):
+        return {}
+    if can_empty_fields():
+        return {"clear_empty": True}
+    log.warning("Refused PATCH /memory: the installed core cannot empty a field")
+    raise HTTPException(
+        status_code=501,
+        detail={
+            "error_code": "empty_fields_unsupported",
+            "message": "The installed smartmemory-core cannot empty a field of a note. Nothing was changed. "
+            "Upgrade smartmemory, or send the edit without the empty values.",
+        },
+    )
+
+
 @api.patch("/{memory_id}")
 def update_memory_item(memory_id: str, body: UpdateRequest) -> dict:
     """Update a memory's properties. Maps to SmartMemory.update_properties.
@@ -1403,9 +1454,28 @@ def update_memory_item(memory_id: str, body: UpdateRequest) -> dict:
                 props.setdefault(k, v)
         try:
             mem.update_properties(
-                memory_id, props, write_mode=body.write_mode or "merge"
+                memory_id,
+                props,
+                write_mode=body.write_mode or "merge",
+                **_empties_fields(props),
             )
         except ValueError as e:
+            if getattr(e, "error_code", None) == "field_not_clearable":
+                # BUG-PATCH-CLEAR-FIELD-DROPPED-1: the hosted service's 422, and nothing was written.
+                name = e.field.split(".")[0]
+                field = f"metadata.{e.field}"
+                if name in (body.properties or {}):
+                    field = f"properties.{e.field}"
+                elif name == "content" and body.content is not None:
+                    field = "content"
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "error_code": e.error_code,
+                        "field": field,
+                        "message": str(e),
+                    },
+                )
             # smart_memory.py:2012 → memory/pipeline/stages/crud.py:409 raises
             # ValueError("Node {item_id} not found in graph.") on missing item.
             # Match on the message so other ValueError categories (validation
