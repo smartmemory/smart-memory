@@ -861,30 +861,13 @@ def _start_workers(num_workers: int = 1) -> None:
     ``num_workers`` remains accepted for CLI compatibility; core serializes all
     work for a data directory under its authoritative worker lock.
     """
-    from smartmemory.pipeline.work_graph.spawn import worker_is_running
+    from smartmemory_app.worker_entry import start_worker
 
     data = _data_dir()
     data.mkdir(parents=True, exist_ok=True)
     _upgrade_worker_agent()
     _retire_legacy_workers()
-    if worker_is_running(data):
-        return
-    with (data / "worker.log").open("a") as output:
-        spawn_detached(
-            [
-                sys.executable,
-                "-P",  # SM-DAEMON-CWD-1
-                "-m",
-                "smartmemory_app.worker_entry",
-                "--data-dir",
-                str(data),
-            ],
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL,
-            env=os.environ.copy(),
-            cwd=str(data),  # SM-DAEMON-CWD-1
-        )
+    start_worker(data)
 
 
 @bounded_lifecycle(STOP_TIMEOUT)

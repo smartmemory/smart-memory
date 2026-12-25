@@ -38,6 +38,7 @@ OWN_FILES = (
     "daemon-autostart.stamp",
     ".daemon.stop-*",
     ".worker.pid",
+    ".worker.starting",
     ".worker.stop-*",
     "worker.*.pid",
     ".worker.lock",

@@ -15,17 +15,40 @@ logger = logging.getLogger(__name__)
 ON_DEMAND_IDLE_EXIT = 300
 
 
-def spawn_worker_if_idle(data_dir) -> bool:
-    """Core's on-demand spawn, launching this held entry instead of ``smartmemory.cli worker run``.
+_older_core_reported = False
 
-    WRAPPER-2.0-LLM-PROVIDER-NONE-PORT-1: core's worker never imports the wrapper, so it
-    runs without ``apply_runtime_config()``: no provider-none hold, no route pin. It then
-    sent LLM work queued before a switch to ``none`` to whatever provider was ambient.
-    Same lock, log and idle exit as core's; only the entry module differs.
+
+def start_worker(data_dir, *, idle_exit: float | None = None) -> bool:
+    """Start this held entry detached for one store, unless a worker runs or is loading.
+
+    The one start of every worker the app launches. The rule (lock, mark of a loading worker, log file) is core's
+    ``start_worker_once``; only the command is the app's (BUG-LITE-WORKERS-PILE-UP-ON-QUICK-SAVES-1). ``idle_exit``
+    None is the daemon's worker, which stays.
     """
+
+    def command(path: Path) -> list[str]:
+        entry = [sys.executable, "-P", "-m", "smartmemory_app.worker_entry"]
+        entry += ["--data-dir", str(path)]
+        return entry if idle_exit is None else [*entry, "--idle-exit", str(idle_exit)]
+
+    try:
+        from smartmemory.pipeline.work_graph.spawn import start_worker_once
+    except ImportError:
+        return _start_worker_on_older_core(data_dir, command)
+    return start_worker_once(data_dir, command)
+
+
+def _start_worker_on_older_core(data_dir, command) -> bool:
+    """A core without ``start_worker_once`` (2.0.28 and before): only a worker that has loaded is seen."""
+    global _older_core_reported
     from smartmemory.pipeline.work_graph.spawn import worker_is_running
     from smartmemory.utils.process import spawn_detached
 
+    if not _older_core_reported:
+        _older_core_reported = True
+        logger.warning(
+            "older core has no start_worker_once; quick saves may start more than one worker"
+        )
     try:
         path = Path(data_dir).expanduser().resolve()
         path.mkdir(parents=True, exist_ok=True)
@@ -33,16 +56,7 @@ def spawn_worker_if_idle(data_dir) -> bool:
             return False
         with (path / "worker.log").open("ab") as output:
             spawn_detached(
-                [
-                    sys.executable,
-                    "-P",
-                    "-m",
-                    "smartmemory_app.worker_entry",
-                    "--data-dir",
-                    str(path),
-                    "--idle-exit",
-                    str(ON_DEMAND_IDLE_EXIT),
-                ],
+                command(path),
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=subprocess.STDOUT,
@@ -55,6 +69,17 @@ def spawn_worker_if_idle(data_dir) -> bool:
             exc_info=True,
         )
         return False
+
+
+def spawn_worker_if_idle(data_dir) -> bool:
+    """Core's on-demand spawn, launching this held entry instead of ``smartmemory.cli worker run``.
+
+    WRAPPER-2.0-LLM-PROVIDER-NONE-PORT-1: core's worker never imports the wrapper, so it
+    runs without ``apply_runtime_config()``: no provider-none hold, no route pin. It then
+    sent LLM work queued before a switch to ``none`` to whatever provider was ambient.
+    Same start rule, log and idle exit as core's; only the entry module differs.
+    """
+    return start_worker(data_dir, idle_exit=ON_DEMAND_IDLE_EXIT)
 
 
 def install_worker_spawner() -> None:

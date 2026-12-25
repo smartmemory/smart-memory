@@ -508,7 +508,9 @@ def test_on_demand_worker_ignores_hostile_caller_directory(monkeypatch, tmp_path
         children.append(child)
         return child
 
+    # Core's start rule holds its own name for it; an older core's fallback reads it from process.
     monkeypatch.setattr(process, "spawn_detached", track)
+    monkeypatch.setattr("smartmemory.pipeline.work_graph.spawn.spawn_detached", track)
     try:
         assert spawn_worker_if_idle("../data-link") is True
         assert len(children) == 1

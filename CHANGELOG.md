@@ -1,3 +1,10 @@
+## Unreleased - Quick saves start one worker (BUG-LITE-WORKERS-PILE-UP-ON-QUICK-SAVES-1)
+
+- fix: several saves in quick succession, from the command line or through the daemon, each started a background worker until the first one had loaded. The app now uses the core library's start rule (`start_worker_once`) for every worker it starts, so they share one. A worker that dies while it loads is replaced by the next save.
+- With a core library that does not have this rule yet (2.0.28 and before) saves still work and start a worker the old way, and one warning per process says so.
+- change: a daemon start whose worker cannot be started logs a warning and goes on, as a save does. The next save starts the worker.
+- fix: `sm uninstall --delete-data` also removes `.worker.starting`, the mark of a worker that is loading.
+
 ## Unreleased - The README says what evolution does in lite mode (BUG-LITE-EVOLUTION-SAYS-DONE-WHEN-NOTHING-RAN-1)
 
 - docs: the README said evolution runs in the background in lite mode. It does not: it is off by default and nothing schedules it. No code change.
