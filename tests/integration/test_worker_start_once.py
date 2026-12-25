@@ -11,7 +11,6 @@ import sqlite3
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import psutil
@@ -19,9 +18,10 @@ import pytest
 
 SAVES = 12
 
-# Logs every start, refuses outside connections, and lets one worker die at its start when the test asks for it.
+# Logs every start and refuses outside connections. A worker waits before it loads while ``hold-workers`` exists (a slow
+# machine, made certain; at most a minute, well inside core's limit for a loading worker), or dies there once if asked.
 GUARD = """
-import json, os, socket, sys
+import json, os, socket, sys, time
 sys.modules["claude_agent_sdk"] = None
 _root = os.environ["START_ONCE_ROOT"]
 _real = socket.socket.connect
@@ -40,6 +40,9 @@ if "smartmemory_app.worker_entry" in sys.orig_argv:
         pass
     else:
         os._exit(3)
+    _until = time.monotonic() + 60
+    while os.path.exists(os.path.join(_root, "hold-workers")) and time.monotonic() < _until:
+        time.sleep(0.1)
 """
 
 ADD_DAEMON_DOWN = """
@@ -176,13 +179,17 @@ def app(tmp_path, cli_test_port):
 
 
 def test_twelve_quick_command_line_saves_start_one_worker(app):
-    with ThreadPoolExecutor(3) as pool:
-        list(pool.map(app.add, range(SAVES)))
+    (app.root / "hold-workers").touch()
+    for number in range(SAVES):
+        app.add(number)
+    assert len(app.workers()) == 1
+    (app.root / "hold-workers").unlink()
     app.wait_all_finished(SAVES)
     assert len(app.workers()) == 1
 
 
 def test_daemon_start_and_twelve_quick_saves_start_one_worker(app):
+    (app.root / "hold-workers").touch()
     app.python("from smartmemory_app import daemon; daemon.start_daemon()")
     with httpx.Client(
         base_url=f"http://127.0.0.1:{app.port}", timeout=120, trust_env=False
@@ -193,6 +200,8 @@ def test_daemon_start_and_twelve_quick_saves_start_one_worker(app):
                 json={"content": f"Alice wrote note {number} about telescopes."},
             )
             assert reply.status_code == 200, reply.text[:500]
+    assert len(app.workers()) == 1
+    (app.root / "hold-workers").unlink()
     app.wait_all_finished(SAVES)
     assert len(app.workers()) == 1
 
