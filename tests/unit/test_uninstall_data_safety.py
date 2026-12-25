@@ -90,3 +90,12 @@ def test_keep_and_delete_together_are_refused(home):
     result = CliRunner().invoke(uninstall, ["--keep-data", "--delete-data"])
     assert result.exit_code != 0
     assert (folder / "memory.db").exists()
+
+
+def test_delete_removes_the_mark_of_a_starting_worker(home, monkeypatch):
+    """Core leaves ``.worker.starting`` when a worker dies while it loads."""
+    folder = _store(home / "store")
+    monkeypatch.setenv("SMARTMEMORY_DATA_DIR", str(folder))
+    (folder / ".worker.starting").write_text("123")
+    _uninstall("--delete-data")
+    assert not folder.exists()
