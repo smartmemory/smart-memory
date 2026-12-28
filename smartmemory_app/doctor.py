@@ -2121,10 +2121,13 @@ def require_healthy(context: str) -> list[Row]:
         action = {"tour": "starting the tour", "setup": "using SmartMemory"}.get(
             context, "continuing"
         )
-        raise click.ClickException(
+        error = click.ClickException(
             f"{len(failed)} check(s) failed. Fix the FAIL rows above before {action}, "
             "then run: sm doctor"
         )
+        # A crash report names the failing checks, never their text (report_schema).
+        error.failed_checks = tuple(row.check for row in failed)
+        raise error
     return rows
 
 

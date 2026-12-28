@@ -204,17 +204,6 @@ def read_private_log_tail(path: Path) -> str:
     return safe_log_text(text, skip_to_record=path.stat().st_size > 60_000)
 
 
-def safe_command(args: list[str]) -> str:
-    """Keep command/option names only. Positional values can be stored memories."""
-    command = args[0] if args and re.fullmatch(r"[a-z][a-z-]*", args[0]) else ""
-    flags = [
-        arg.split("=", 1)[0]
-        for arg in args
-        if re.fullmatch(r"--[a-z][a-z-]*(?:=.*)?", arg)
-    ]
-    return private_text(" ".join([command, *flags]).strip())
-
-
 def private_value(
     value, omitted: tuple[str, ...] = (), *, hosts: tuple[str, ...] | None = None
 ):

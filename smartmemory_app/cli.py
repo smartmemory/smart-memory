@@ -124,7 +124,7 @@ def _install_cli_debug_handler(root_logger: logging.Logger) -> None:
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(
         RedactingFormatter(
-            "%(asctime)s %(levelname)s %(name)s: %(message)s",
+            "%(asctime)s %(levelname)s %(name)s [%(filename)s:%(lineno)d]: %(message)s",
             datefmt="%Y-%m-%dT%H:%M:%S%z",
         )
     )
@@ -3540,6 +3540,11 @@ def _report_contact_email(
     return typed, True
 
 
+_READ_ZIP_FIRST = (
+    "Open it and read it before you mail it: its log files can quote your notes."
+)
+
+
 def _remember_contact_email(email: str) -> None:
     from smartmemory_app.config import load_config, save_config
 
@@ -3604,7 +3609,12 @@ def report_cmd(
     if send:
         import contextlib
         import io
-        from smartmemory_app.crash_reporter import send_support_report
+        from smartmemory_app.crash_reporter import (
+            enabled,
+            render_support_report,
+            send_support_report,
+            support_report,
+        )
         from smartmemory_app.support_diagnostics import (
             default_bundle_path,
             support_texts,
@@ -3626,16 +3636,28 @@ def report_cmd(
                 )
             )
         texts = support_texts(output.getvalue(), report_args[0] if report_args else "")
-        click.echo(
-            "Includes doctor checks, versions, OS, configuration and your message."
-        )
-        click.echo("Includes redacted CLI and daemon log tails (up to 30 KB each).")
-        click.echo("Credentials, memory bodies and home-directory names are removed.")
         contact, typed = _report_contact_email(email, no_email, yes)
-        if contact:
-            click.echo(f"Includes your contact email: {contact}")
-        if not yes and not click.confirm(
-            "Send this to SmartMemory support?", default=False
+        report = None
+        if not enabled():
+            click.echo("Crash reports are off, so nothing is sent.")
+        else:
+            try:
+                report = support_report(texts, contact)
+            except Exception as exc:
+                log.warning("Support report unavailable (%s)", type(exc).__name__)
+                click.echo("The report could not be built, so nothing is sent.")
+        if report is not None:
+            click.echo("This is everything the report contains. Please read it:")
+            click.echo(render_support_report(report))
+            click.echo(
+                "Of the logs it has only time, level, logger, source file and line."
+            )
+            if contact:
+                click.echo(f"Includes your contact email: {contact}")
+        if (
+            report is not None
+            and not yes
+            and not click.confirm("Send this to SmartMemory support?", default=False)
         ):
             click.echo("Cancelled. Nothing sent.")
             return
@@ -3645,9 +3667,9 @@ def report_cmd(
             and click.confirm("Remember this email for future reports?", default=False)
         ):
             _remember_contact_email(contact)
-        from smartmemory_app.crash_reporter import bounded_report
+        from smartmemory_app.crash_reporter import ReportResult
 
-        result = bounded_report(send_support_report, texts, contact)
+        result = send_support_report(report) if report else ReportResult("disabled")
         if result.status == "sent":
             click.echo(
                 f"Sent. Report ID: {result.report_id}. Quote this ID to support@smartmemory.ai."
@@ -3674,6 +3696,7 @@ def report_cmd(
             else:
                 click.echo(f"Could not send. Support zip: {path}")
             click.echo("Email this file to support@smartmemory.ai.")
+            click.echo(_READ_ZIP_FIRST)
         return
     if zip_bundle:
         import contextlib
@@ -3710,6 +3733,7 @@ def report_cmd(
         click.echo(
             "Nothing was sent automatically. Email this file to support@smartmemory.ai."
         )
+        click.echo(_READ_ZIP_FIRST)
         return
     if bundle_path is not None:
         raise click.UsageError("--out requires --zip.")

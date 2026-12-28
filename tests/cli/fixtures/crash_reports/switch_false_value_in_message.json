@@ -1,0 +1,113 @@
+{
+ "api_key": "phc_test_public",
+ "event": "$exception",
+ "distinct_id": "00000000-0000-4000-8000-000000000000",
+ "properties": {
+  "$process_person_profile": false,
+  "$geoip_disable": true,
+  "report_id": "2bedeb273690",
+  "smartmemory_version": "2.0.28.post2",
+  "smartmemory_core_version": "2.0.28",
+  "python_version": "3.12.13",
+  "os": "macOS-27.3-arm64-arm-64bit",
+  "command": "admin --legacy-jsonl --dry-run",
+  "source": "cli",
+  "log_tail_cli": "2026-12-28T08:11:41+0800 DEBUG smartmemory_app.cli: startup diagnostics: smartmemory=2.0.28.post2 smartmemory-core=2.0.28 python=3.12.13 platform=macOS-27.3-arm64-arm-64bit daemon_url=http://127.0.0.1:19441\n2026-12-28T08:11:41+0800 DEBUG smartmemory.plugins.registry: PluginRegistry initialized\n2026-12-28T08:11:41+0800 DEBUG smartmemory.plugins.registry: Created global plugin registry\n2026-12-28T08:11:41+0800 INFO smartmemory.plugins.registry: Registered reranker: cross-encoder v1.0.0\n2026-12-28T08:11:41+0800 INFO smartmemory.plugins.registry: Registered reranker: none v1.0.0",
+  "log_tail_daemon": "",
+  "$exception_list": [
+   {
+    "type": "ValueError",
+    "value": "Expected _type='smartmemory-corpus', got 'bad domain ARGVALMARK here'",
+    "mechanism": {
+     "handled": false,
+     "synthetic": false
+    },
+    "stacktrace": {
+     "type": "raw",
+     "frames": [
+      {
+       "filename": "cli.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/smartmemory_app/cli.py",
+       "function": "main",
+       "lineno": 506,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "main",
+       "lineno": 1560,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "cli.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/smartmemory_app/cli.py",
+       "function": "invoke",
+       "lineno": 546,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 2054,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 2054,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 1414,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 911,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "cli.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/smartmemory_app/cli.py",
+       "function": "<omitted>_cmd",
+       "lineno": 3894,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "reader.py",
+       "abs_path": "build/lib/smartmemory/corpus/reader.py",
+       "function": "read_header",
+       "lineno": 114,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "format.py",
+       "abs_path": "build/lib/smartmemory/corpus/format.py",
+       "function": "parse",
+       "lineno": 108,
+       "in_app": true,
+       "platform": "python"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -1,4 +1,7 @@
-"""Durable privacy-filtered reports at the fixed hook-marker rendezvous."""
+"""Durable reports at the fixed hook-marker rendezvous.
+
+A queued file carries FORMAT, the version of the content rule it was built under. A file
+from an older version can hold log and exception text, so it is dropped, never sent."""
 
 import atexit
 import json
@@ -13,6 +16,8 @@ import psutil
 from filelock import FileLock
 
 log = logging.getLogger(__name__)
+# 2: built by report_schema, or shown to the user before a manual send.
+FORMAT = 2
 MAX_REPORTS = 50
 MAX_AGE = 14 * 86400
 MAX_CORRUPT = 10
@@ -126,6 +131,18 @@ def _state(root: Path, name: str) -> dict:
         return default
 
 
+def _is_old(path: Path) -> bool:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return False  # Malformed: quarantined, which never sends either.
+    return (
+        isinstance(value, dict)
+        and isinstance(value.get("payload"), dict)
+        and value.get("format") != FORMAT
+    )
+
+
 def _envelope(path: Path) -> dict | None:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -141,6 +158,9 @@ def _envelope(path: Path) -> dict | None:
         value.setdefault("created", path.stat().st_mtime)
         if not _stamp(value["created"]):
             raise ValueError("invalid report timestamp")
+        if value.get("format") != FORMAT:  # Queued by an older version still running.
+            path.unlink(missing_ok=True)
+            return None
         return value
     except (ValueError, TypeError):
         _quarantine(path)
@@ -190,8 +210,15 @@ def _pending(root: Path) -> list[Path]:
     files = sorted(
         [*root.glob("*.json"), *root.glob("*.sending")], key=lambda p: p.stat().st_mtime
     )
+    old = [path for path in files if _is_old(path)]
+    for path in old:
+        path.unlink(missing_ok=True)
+    if old:
+        log.warning("Dropped %d unsent report(s) queued by an older version", len(old))
     pending = []
     for path in files:
+        if path in old:
+            continue
         envelope = _envelope(path)
         if envelope is None:
             continue
@@ -221,6 +248,15 @@ def _pending(root: Path) -> list[Path]:
         else:
             pending.append(path)
     return pending
+
+
+def discard(root: Path) -> None:
+    """Reports are off: delete what waits, send nothing."""
+    if not root.exists():
+        return
+    with FileLock(str(root / ".queue.lock"), timeout=0.1):
+        for path in [*root.glob("*.json"), *root.glob("*.sending")]:
+            path.unlink(missing_ok=True)
 
 
 def enqueue(
@@ -262,7 +298,10 @@ def enqueue(
             raise OSError("report outbox busy")  # Retain the marker for retry.
         for old in files[: max(0, len(files) + claims - MAX_REPORTS + 1)]:
             old.unlink(missing_ok=True)
-        _atomic(root / (fingerprint + ".json"), {"payload": payload, "created": now})
+        _atomic(
+            root / (fingerprint + ".json"),
+            {"payload": payload, "created": now, "format": FORMAT},
+        )
         recent[fingerprint] = now
         _atomic(
             root / ".reservations",

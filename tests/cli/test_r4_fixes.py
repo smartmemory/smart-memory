@@ -41,7 +41,7 @@ def test_schema_survives_account_names(monkeypatch, tmp_path, username):
         "log_tail_daemon",
         "$exception_list",
     } <= props.keys()
-    assert props["$exception_list"][0]["value"] == "account <user>"
+    assert props["$exception_list"][0]["value"] == ("(message kept on this machine)")
 
 
 @pytest.mark.parametrize(
@@ -265,7 +265,12 @@ def test_outbox_cap_age_and_readonly_count(monkeypatch):
     payload = {"properties": {"report_id": "test_cap"}}
     for i in range(report_outbox.MAX_REPORTS):
         (root / f"{i}.json").write_text(
-            json.dumps({"payload": {"properties": {"report_id": f"test_cap_{i}"}}})
+            json.dumps(
+                {
+                    "format": report_outbox.FORMAT,
+                    "payload": {"properties": {"report_id": f"test_cap_{i}"}},
+                }
+            )
         )
     report_outbox.enqueue(payload, "new", 600)
     assert report_outbox.queued_count() == report_outbox.MAX_REPORTS

@@ -1,0 +1,113 @@
+{
+ "api_key": "phc_test_public",
+ "event": "$exception",
+ "distinct_id": "00000000-0000-4000-8000-000000000000",
+ "properties": {
+  "$process_person_profile": false,
+  "$geoip_disable": true,
+  "report_id": "a964984bddfd",
+  "smartmemory_version": "2.0.28.post2",
+  "smartmemory_core_version": "2.0.28",
+  "python_version": "3.12.13",
+  "os": "macOS-27.3-arm64-arm-64bit",
+  "command": "admin --legacy-jsonl --dry-run",
+  "source": "cli",
+  "log_tail_cli": "2026-12-28T08:15:13+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:13+0800 INFO smartmemory.graph.core.search: Graph entity search found 2 memories via 2 entities for: REALQUERYLONG which employees at Halvorsen are allergic to penicillin and who approved their medical leave last month QUERYEND\n2026-12-28T08:15:13+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:13+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:13+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:13+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:15:13+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:15:13+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:15:13+0800 DEBUG smartmemory.plugins.embedding: Cache miss for embedding: REALQUERYLONG which employees at Halvorsen are all...\n2026-12-28T08:15:13+0800 INFO smartmemory.plugins.embedding: Torch embedding runtime is unavailable; using the ONNX CPU runtime; no action is needed for embeddings. Reranking needs torch: pip install \"smartmemory-core[torch]\", then restart SmartMemory (sm restart).\n2026-12-28T08:15:14+0800 INFO smartmemory.plugins.embedding: Embedder: all-MiniLM-L6-v2 via onnxruntime/cpu\n2026-12-28T08:15:14+0800 DEBUG smartmemory_app.warm: Embedder warmed\n2026-12-28T08:15:14+0800 DEBUG smartmemory.stores.vector.vector_store: Vector search path=ann collection=semantic_memory\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:15:14+0800 WARNING smartmemory.graph.core.search: The semantic and structural search lanes are NOT projecting and read whole nodes: `nodes` on SmartGraphNodes resolved to method, not the nodes component, so its backend could not be reached. Results are correct and this is a known, accepted limitation of CORE-SEARCH-LANE-PROJECTION-1 \u2014 the projected lanes are the expensive ones and are unaffected. 2 hit(s) on this query pay the unprojected read. Tracked as CORE-SEARCH-LANE-PROJECTION-2.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.graph.core.search: Retrieved item 9b45cb4c84902d8ee00eebd0c33cbce9 with score 0.649990439414978\n2026-12-28T08:15:14+0800 DEBUG smartmemory.graph.core.search: Retrieved item ef78b029cba9fed856ded6898bc24976 with score 0.30038249492645264\n2026-12-28T08:15:14+0800 INFO smartmemory.graph.core.search: Vector search found 2 results for query: REALQUERYLONG which employees at Halvorsen are allergic to penicillin and who approved their medical leave last month QUERYEND\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:15:14+0800 DEBUG smartmemory.plugins.embedding: Cache hit for embedding: REALQUERYLONG which employees at Halvorsen are all...\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:15:14+0800 WARNING smartmemory.utils.hf_models: CrossEncoder 'cross-encoder/ms-marco-MiniLM-L-6-v2' unavailable; reranking disabled: sentence-transformers/torch unavailable; run pip install \"smartmemory-core[torch]\", then restart SmartMemory (sm restart): a running process keeps the runtime it chose at startup.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.search.rerank: Reranker cross-encoder/ms-marco-MiniLM-L-6-v2 still not warm; returning unranked results\n2026-12-28T08:15:14+0800 INFO smartmemory.redis_gate: retrieval tracking disabled: Redis is not configured for this local/Lite memory (set REDIS_URL, or REDIS_HOST/REDIS_PORT, to enable). Lost: retrieval events and retrieval-driven activation boosts\n2026-12-28T08:15:14+0800 DEBUG smartmemory.observability.retrieval_tracking: retrieval_tracking: emitted search event for 2 results\n2026-12-28T08:15:14+0800 INFO smartmemory.redis_gate: activation boost disabled: Redis is not configured for this local/Lite memory (set REDIS_URL, or REDIS_HOST/REDIS_PORT, to enable). Lost: Redis-queued activation boosts (boosts are written directly to the item instead)\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:15:14+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:15:14+0800 INFO smartmemory.plugins.embedding: Torch embedding runtime is unavailable; using the ONNX CPU runtime; no action is needed for embeddings. Reranking needs torch: pip install \"smartmemory-core[torch]\", then restart SmartMemory (sm restart).\n2026-12-28T08:15:14+0800 DEBUG smartmemory.smart_memory: close: releasing SQLiteOntologyStore\n2026-12-28T08:15:14+0800 DEBUG smartmemory.smart_memory: close: releasing SQLiteBackend\n2026-12-28T08:15:14+0800 DEBUG smartmemory.smart_memory: close: releasing vector_backend\n2026-12-28T08:15:14+0800 DEBUG smartmemory_app.cli: startup diagnostics: smartmemory=2.0.28.post2 smartmemory-core=2.0.28 python=3.12.13 platform=macOS-27.3-arm64-arm-64bit daemon_url=http://127.0.0.1:19442\n2026-12-28T08:15:15+0800 DEBUG smartmemory.plugins.registry: PluginRegistry initialized\n2026-12-28T08:15:15+0800 DEBUG smartmemory.plugins.registry: Created global plugin registry\n2026-12-28T08:15:15+0800 INFO smartmemory.plugins.registry: Registered reranker: cross-encoder v1.0.0\n2026-12-28T08:15:15+0800 INFO smartmemory.plugins.registry: Registered reranker: none v1.0.0",
+  "log_tail_daemon": "2026-12-28 08:14:20,814 INFO smartmemory.plugins.registry: Registered reranker: cross-encoder v1.0.0\n2026-12-28 08:14:20,817 INFO smartmemory.plugins.registry: Registered reranker: none v1.0.0\n2026-12-28 08:14:20,880 INFO smartmemory_app.storage: LLM route held off: no LLM provider, or a local one with no model chosen\n2026-12-28 08:14:20,882 INFO smartmemory_app.storage: LLM send paths blocked: llm_provider is none\n2026-12-28 08:14:21,777 INFO smartmemory.plugins.embedding: Torch embedding runtime is unavailable; using the ONNX CPU runtime; no action is needed for embeddings. Reranking needs torch: pip install \"smartmemory-core[torch]\", then restart SmartMemory (sm restart).\n2026-12-28 08:14:22,115 WARNING smartmemory.pipeline.model_router: ANTHROPIC_API_KEY is not set and gpt-4o-mini has no usable route: LLM extraction is disabled. Set ANTHROPIC_API_KEY to use claude-haiku-5-5.\n2026-12-28 08:14:22,116 INFO smartmemory.pipeline.model_router: LLM extraction route unavailable for gpt-4o-mini: No LLM is configured (llm_provider none): extraction is rules-only and sm ask lists matching memories. Turn it on with: sm setup\n2026-12-28 08:14:22,318 INFO smartmemory.graph.migrations.relprov_repair: switch sm2_relprov_membership OFF: relation membership is not dual-written; takes delete by scalar source_item (2.0 behaviour)\n2026-12-28 08:14:22,340 INFO smartmemory.smart_memory: Public knowledge grounding is off: this build ships no bundled entity snapshot, so extracted entities are not linked to Wikidata IDs.\n2026-12-28 08:14:22,341 INFO smartmemory.plugins.manager: Starting plugin discovery...\n2026-12-28 08:14:22,341 INFO smartmemory.plugins.manager: Loading built-in plugins...\n2026-12-28 08:14:22,365 INFO smartmemory.plugins.registry: Registered enricher: basic_enricher v1.0.0\n2026-12-28 08:14:22,366 INFO smartmemory.plugins.registry: Registered enricher: link_expansion_enricher v1.0.0\n2026-12-28 08:14:22,366 INFO smartmemory.plugins.registry: Registered enricher: sentiment_enricher v1.0.0\n2026-12-28 08:14:22,367 INFO smartmemory.plugins.registry: Registered enricher: extract_skills_tools v1.0.0\n2026-12-28 08:14:22,368 INFO smartmemory.plugins.registry: Registered enricher: topic_enricher v1.0.0\n2026-12-28 08:14:22,376 INFO smartmemory.plugins.registry: Registered extractor: llm v2.0.0\n2026-12-28 08:14:22,377 INFO smartmemory.plugins.registry: Registered extractor: llm_single v1.0.0\n2026-12-28 08:14:22,377 INFO smartmemory.plugins.registry: Registered extractor: conversation_aware_llm v1.0.0\n2026-12-28 08:14:22,378 INFO smartmemory.plugins.registry: Registered extractor: spacy v1.0.0\n2026-12-28 08:14:22,378 INFO smartmemory.plugins.registry: Registered extractor: gliner2 v2.0.0\n2026-12-28 08:14:22,413 INFO smartmemory.plugins.registry: Registered evolver: episodic_decay v2.0.0\n2026-12-28 08:14:22,413 INFO smartmemory.plugins.registry: Registered evolver: episodic_to_semantic v2.0.0\n2026-12-28 08:14:22,414 INFO smartmemory.plugins.registry: Registered evolver: episodic_to_zettel v2.0.0\n2026-12-28 08:14:22,414 INFO smartmemory.plugins.registry: Registered evolver: evaluation v1.0.0\n2026-12-28 08:14:22,415 INFO smartmemory.plugins.registry: Registered evolver: exponential_decay v1.0.0\n2026-12-28 08:14:22,415 INFO smartmemory.plugins.registry: Registered evolver: interference_based_consolidation v1.0.0\n2026-12-28 08:14:22,417 INFO smartmemory.plugins.registry: Registered evolver: pattern_curation v1.0.0\n2026-12-28 08:14:22,417 INFO smartmemory.plugins.registry: Registered evolver: retrieval_based_strengthening v1.0.0\n2026-12-28 08:14:22,418 INFO smartmemory.plugins.registry: Registered evolver: semantic_decay v2.0.0\n2026-12-28 08:14:22,420 INFO smartmemory.plugins.registry: Registered evolver: zettel_prune v3.0.0\n2026-12-28 08:14:22,422 INFO smartmemory.plugins.registry: Registered grounder: wikipedia_grounder v1.0.0\n2026-12-28 08:14:22,422 INFO smartmemory.plugins.registry: Registered grounder: public_knowledge_grounder v1.0.0\n2026-12-28 08:14:22,423 INFO smartmemory.plugins.manager: Discovering plugins via entry points...\n2026-12-28 08:14:22,431 INFO smartmemory.plugins.manager: Plugin discovery complete. Loaded 27 new plugins (total: 27)\n2026-12-28 08:14:22,432 INFO smartmemory.similarity.framework: Enhanced Similarity Framework initialized\n2026-12-28 08:14:22,435 INFO smartmemory.search.pending_facade: Pending reads bound at construction: empty intake port (refuses once an admission door opens), workspace visibility from the scope provider\n2026-12-28 08:14:22,446 INFO smartmemory.search.pending_facade: Pending reads bound at Lite admission bind: LitePendingRows(max_text_chars=None, clock=<built-in function time>, _entries={}, _cursors={}, _lock=<unlocked _thread.RLock object owner=0 count=0 at 0x10f6fba40>, db_path='~/.smartmemory/memory.db')\n2026-12-28 08:14:22,485 WARNING smartmemory.models.compat.dataclass_model: Unresolvable annotation 'retire' on DecisionSupersedeConfig.amends_mode (NameError) \u2014 this field will NOT be reconstructed by from_dict() and will stay a raw dict after a serialization round-trip. Import the referenced type at runtime rather than under TYPE_CHECKING.\n2026-12-28 08:14:22,486 WARNING smartmemory.models.compat.dataclass_model: Unresolvable annotation 'related_in_read' on DecisionSupersedeConfig.rules_order (NameError) \u2014 this field will NOT be reconstructed by from_dict() and will stay a raw dict after a serialization round-trip. Import the referenced type at runtime rather than under TYPE_CHECKING.\n2026-12-28 08:14:22,522 INFO smartmemory.redis_gate: ruler hot-reload disabled: Redis is not configured for this local/Lite memory (set REDIS_URL, or REDIS_HOST/REDIS_PORT, to enable). Lost: entity-ruler pattern hot-reload pub/sub\n2026-12-28 08:14:22,525 INFO smartmemory.redis_gate: background job queues disabled: Redis is not configured for this local/Lite memory (set REDIS_URL, or REDIS_HOST/REDIS_PORT, to enable). Lost: Redis Streams job enqueue (smartmemory:jobs:*) for background workers\n2026-12-28 08:14:22,645 INFO smartmemory.ontology.seed_rom: Loaded 32375 seed ROM entity patterns (in-process, read-only)\n2026-12-28 08:14:22,665 WARNING smartmemory.temporal.field_edit: SmartMemory.update_properties: a write marked bookkeeping by smartmemory.memory.ingestion.enrichment.EnrichmentPipeline.run_enrichment changed tags of note 9b45cb4c84902d8ee00eebd0c33cbce9; versioned anyway\n2026-12-28 08:14:22,672 INFO smartmemory.smart_memory: PPR invalidation disabled: backend has no workspace scope (OSS mode)\n2026-12-28 08:14:22,674 INFO smartmemory.memory.ingestion.enrichment: Applied 11 enrichment properties to memory item 9b45cb4c84902d8ee00eebd0c33cbce9\n2026-12-28 08:14:53,841 WARNING smartmemory.temporal.field_edit: SmartMemory.update_properties: a write marked bookkeeping by smartmemory.memory.ingestion.enrichment.EnrichmentPipeline.run_enrichment changed tags of note ef78b029cba9fed856ded6898bc24976; versioned anyway\n2026-12-28 08:14:53,848 INFO smartmemory.memory.ingestion.enrichment: Applied 11 enrichment properties to memory item ef78b029cba9fed856ded6898bc24976",
+  "$exception_list": [
+   {
+    "type": "ValueError",
+    "value": "Expected _type='smartmemory-corpus', got 'boom'",
+    "mechanism": {
+     "handled": false,
+     "synthetic": false
+    },
+    "stacktrace": {
+     "type": "raw",
+     "frames": [
+      {
+       "filename": "cli.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/smartmemory_app/cli.py",
+       "function": "main",
+       "lineno": 506,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "main",
+       "lineno": 1560,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "cli.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/smartmemory_app/cli.py",
+       "function": "invoke",
+       "lineno": 546,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 2054,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 2054,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 1414,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 911,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "cli.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/smartmemory_app/cli.py",
+       "function": "<omitted>_cmd",
+       "lineno": 3894,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "reader.py",
+       "abs_path": "build/lib/smartmemory/corpus/reader.py",
+       "function": "read_header",
+       "lineno": 114,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "format.py",
+       "abs_path": "build/lib/smartmemory/corpus/format.py",
+       "function": "parse",
+       "lineno": 108,
+       "in_app": true,
+       "platform": "python"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
