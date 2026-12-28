@@ -383,3 +383,17 @@ def test_a_test_run_never_clears_the_real_outbox(sent, monkeypatch):  # noqa: F8
     for send in SENDERS.values():
         send()
     assert (root / "waiting.json").exists()
+
+
+def test_off_through_a_linked_outbox_deletes_only_our_own_files(tmp_path):
+    other = tmp_path / "somebody"
+    other.mkdir()
+    keep = [other / name for name in ("thesis.txt", "notes.json", "old.tmp")]
+    ours = [other / ("a" * 64 + end) for end in (".json", ".json.1f.corrupt", ".tmp")]
+    for path in keep + ours:
+        path.write_text("words")
+    root = tmp_path / "report-outbox"
+    root.symlink_to(other, target_is_directory=True)
+    outbox.discard(root)
+    assert all(path.exists() for path in keep)
+    assert not any(path.exists() for path in ours)

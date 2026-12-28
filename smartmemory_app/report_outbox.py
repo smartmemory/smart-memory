@@ -8,6 +8,7 @@ import json
 import logging
 import math
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -25,6 +26,8 @@ MAX_CORRUPT = 10
 MANUAL_DAILY_CAP = 5
 DAILY_CAP = 20
 KEPT_WHEN_OFF = frozenset({".queue.lock", ".reservations", ".delivered"})
+# Every file this module writes starts with a hex fingerprint (see enqueue).
+_OWN_NAME = re.compile(r"\.?[0-9a-f]{32,64}\.")
 # At least twice the report transport's 5-second timeout, with contention headroom.
 CLAIM_LEASE_SECONDS = 60
 # Lock wait when an interrupted or exiting sender puts its claim back in the queue.
@@ -253,9 +256,14 @@ def _pending(root: Path) -> list[Path]:
 
 def _clear(root: Path) -> None:
     """Called under the queue lock. Only hashes, counts and times stay (KEPT_WHEN_OFF)."""
+    linked = (
+        Path(os.path.realpath(root)) != Path(os.path.realpath(root.parent)) / root.name
+    )
     for path in list(root.iterdir()):
         if path.name in KEPT_WHEN_OFF or path.is_dir():
             continue
+        if linked and not _OWN_NAME.match(path.name):
+            continue  # The folder is a link: a file we did not name may be somebody's.
         try:
             path.unlink(missing_ok=True)
         except OSError as exc:
