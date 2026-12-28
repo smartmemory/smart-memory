@@ -1272,7 +1272,7 @@ def ask_endpoint(body: AskRequest) -> dict:
         and (cause.name == "openai" or str(cause) == "openai package is required")
     ):
         # CLI-TOUR-LLM-ROUTE-1: one plain message with a stable code; the
-        # exception goes to the crash report, never to the terminal.
+        # exception text stays in the daemon log. The report names its class only.
         failure = llm_errors.classify(cause, cfg.llm_provider)
         try:
             from smartmemory_app.crash_reporter import report_in_background
