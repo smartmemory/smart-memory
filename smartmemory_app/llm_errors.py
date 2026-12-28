@@ -5,7 +5,7 @@
 ``(TypeError)``). Every failure now maps to a stable ``code`` and one message that
 says what was attempted (provider, model, endpoint), which key was consulted and
 where (names only, never values), the exact next command, and where to look. The
-raw detail goes to the daemon log and the crash report, never to the terminal.
+raw detail goes to the daemon log, never to the terminal or a crash report.
 
 The daemon's 502 body is ``{"detail": <message>, "code": <code>, "llm": {...}}``.
 ``detail`` stays a string, so an older CLI prints the plain text too.

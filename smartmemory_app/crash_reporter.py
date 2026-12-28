@@ -14,14 +14,8 @@ import httpx
 
 from smartmemory_app.bug_report import debug_log_path, gather_environment
 from smartmemory_app.expected_exceptions import is_expected
-from smartmemory_app.report_privacy import (
-    private_text,
-    endpoint_inventory,
-    private_value,
-    read_private_log_tail,
-    safe_command,
-    safe_log_text,
-)
+from smartmemory_app import report_schema
+from smartmemory_app.report_privacy import private_value
 
 PUBLIC_PROJECT_KEY = "phc_eGs3l5JzZLqjSKOGVRrRChCJX90umc0mU5Ju2WxuBSs"  # PostHog project "SmartMemory" (277617)
 DEFAULT_HOST = "https://us.i.posthog.com"
@@ -40,18 +34,32 @@ def bounded_report(call, *args, **kwargs) -> ReportResult:
 
 
 def flush_outbox(data_dir: Path | None = None) -> set[str]:
-    """Flush the outbox beside the install id, plus any legacy one under HOME."""
+    """Send what waits beside the install id, plus any legacy outbox under HOME.
+
+    With reports off nothing is sent: what waits is deleted.
+    """
     from smartmemory_app import report_outbox
 
     delivered: set[str] = set()
     try:
         roots = [report_outbox.directory(data_dir)]
         roots += [r for r in report_outbox.roots() if r not in roots]
+        if not enabled():
+            # A test run is not the user's choice, so it leaves a real outbox alone.
+            for root in [] if under_test() else roots:
+                report_outbox.discard(root)
+            return delivered
         for root in roots:
             delivered |= report_outbox.flush(_post, enabled, root)
     except Exception as exc:
         log.warning("Report outbox unavailable (%s)", type(exc).__name__)
     return delivered
+
+
+def _disabled(data_dir: Path | None = None) -> ReportResult:
+    """Off also clears what waits, now: the next start may be days away."""
+    flush_outbox(data_dir)
+    return ReportResult("disabled")
 
 
 def flush_in_background(
@@ -89,8 +97,7 @@ def under_test() -> bool:
 
 
 def enabled() -> bool:
-    if os.environ.get("SMARTMEMORY_CRASH_REPORTS") == "0":
-        return False
+    """config.load_config reads the variable and the file with one parser."""
     if under_test():
         log.debug("Crash reporting is a no-op under pytest")
         return False
@@ -115,76 +122,46 @@ def _install_id(data_dir: Path) -> str:
     return str(uuid.UUID(path.read_text(encoding="utf-8").strip()))
 
 
-def _exception_list(exc: BaseException, handled: bool) -> list[dict]:
-    items, seen = [], set()
-    while exc is not None and id(exc) not in seen and len(items) < 20:
-        seen.add(id(exc))
-        frames, tb = [], exc.__traceback__
-        while tb is not None:
-            frame = tb.tb_frame
-            module = str(frame.f_globals.get("__name__", ""))
-            filename = frame.f_code.co_filename
-            frames.append(
-                {
-                    "filename": Path(filename).name,
-                    "abs_path": filename,
-                    "function": frame.f_code.co_name,
-                    "lineno": tb.tb_lineno,
-                    "in_app": module == "smartmemory"
-                    or module.startswith(("smartmemory.", "smartmemory_app.")),
-                    "platform": "python",
-                }
-            )
-            tb = tb.tb_next
-        # No locals or source lines. Body-bearing exception messages are omitted.
-        items.append(
-            {
-                "type": type(exc).__name__,
-                "value": safe_log_text(str(exc), max_bytes=2_000),
-                "mechanism": {"handled": handled, "synthetic": False},
-                "stacktrace": {"type": "raw", "frames": frames[-100:]},
-            }
-        )
-        exc = exc.__cause__ or (None if exc.__suppress_context__ else exc.__context__)
-    return items  # Outer exception first, innermost cause last.
-
-
-def _fingerprint(exceptions: list[dict], dedupe_key: str | None) -> str:
-    frame = next(
-        (f for f in reversed(exceptions[0]["stacktrace"]["frames"]) if f["in_app"]), {}
-    )
-    identity = (
-        exceptions[0]["type"],
-        frame.get("abs_path"),
-        frame.get("function"),
-        frame.get("lineno"),
-    )
+def _fingerprint(exc: BaseException, dedupe_key: str | None) -> str:
+    """Names the outbox file. It stays local, so the real class and path are fine."""
+    last, tb = (), exc.__traceback__
+    while tb is not None:
+        code = tb.tb_frame.f_code
+        if str(tb.tb_frame.f_globals.get("__name__")).startswith("smartmemory"):
+            last = (code.co_filename, code.co_name, tb.tb_lineno)
+        tb = tb.tb_next
+    identity = (type(exc).__name__, *last)
     return hashlib.sha256(json.dumps(dedupe_key or identity).encode()).hexdigest()
 
 
-def _common(source: str, data_dir: Path, args: list[str] | None = None) -> dict:
+def _versions(source: str) -> dict:
     env = gather_environment()
-    properties = {
+    return {
         "$process_person_profile": False,
         "$geoip_disable": True,
         "report_id": uuid.uuid4().hex[:12],
-        "smartmemory_version": env.wrapper_version,
-        "smartmemory_core_version": env.core_version,
-        "python_version": env.python_version,
-        "os": env.os_version,
-        "command": safe_command(sys.argv[1:] if args is None else args),
-        "source": source,
+        "smartmemory_version": report_schema.version(env.wrapper_version),
+        "smartmemory_core_version": report_schema.version(env.core_version),
+        "python_version": report_schema.version(env.python_version),
+        "os": report_schema.os_name(),
+        "source": source if source in report_schema.SOURCES else report_schema.OTHER,
     }
+
+
+def _log_outlines(data_dir: Path, max_bytes: int) -> dict:
+    outlines = {}
     for name, filename in (
         ("log_tail_cli", "cli-debug.log"),
         ("log_tail_daemon", "daemon.log"),
     ):
         try:
-            properties[name] = read_private_log_tail(data_dir / filename)
+            outlines[name] = report_schema.read_log_outline(
+                data_dir / filename, max_bytes
+            )
         except OSError:
-            log.warning("Crash report log tail unavailable: %s", filename)
-            properties[name] = ""
-    return properties
+            log.warning("Crash report log outline unavailable: %s", filename)
+            outlines[name] = ""
+    return outlines
 
 
 def _post(payload: dict) -> bool:
@@ -203,52 +180,45 @@ def _post(payload: dict) -> bool:
         return False
 
 
+def _public_key() -> str:
+    key = os.environ.get("SMARTMEMORY_CRASH_REPORT_KEY", PUBLIC_PROJECT_KEY)
+    if not key.startswith("phc_"):
+        raise ValueError("Crash reporting requires a public project key")
+    return key
+
+
 def _capture(
     event: str,
     properties: dict,
     data_dir: Path,
-    omitted: tuple[str, ...] = (),
-    fingerprint: str | None = None,
+    fingerprint: str,
+    dedupe_seconds: int,
+    wait: float = 0.4,
+) -> ReportResult:
+    """The only way out for an automatic report: report_schema decides every field."""
+    payload = {
+        "api_key": _public_key(),
+        "event": event,
+        "properties": report_schema.outgoing(event, properties),
+        "distinct_id": _install_id(data_dir),
+    }
+    return _queue(payload, data_dir, fingerprint, dedupe_seconds, wait)
+
+
+def _queue(
+    payload: dict,
+    data_dir: Path,
+    fingerprint: str,
     dedupe_seconds: int = 600,
-    hosts: tuple[str, ...] | None = None,
     wait: float = 0.4,
     manual: bool = False,
-    contact_email: str | None = None,
 ) -> ReportResult:
-    key = os.environ.get("SMARTMEMORY_CRASH_REPORT_KEY", PUBLIC_PROJECT_KEY)
-    if not key.startswith("phc_"):
-        raise ValueError("Crash reporting requires a public project key")
-    properties = private_value(properties, omitted, hosts=hosts)
-    for name in ("log_tail_cli", "log_tail_daemon"):
-        if name not in properties:
-            continue  # Non-exception events carry no log tails at all.
-        properties[name] = (
-            properties[name].encode("utf-8")[-30_000:].decode("utf-8", errors="ignore")
-        )
-    payload = {
-        "api_key": key,
-        "event": event,
-        "distinct_id": _install_id(data_dir),
-        "properties": properties,
-    }
-    if contact_email:
-        # Typed on purpose for a manual send: attached after private_value, which would
-        # strip it, so the redactor stays as strict as ever for everything else.
-        properties["contact_email"] = contact_email
-        properties["$set"] = {"email": contact_email}
-        properties["$process_person_profile"] = (
-            True  # False would make PostHog drop $set
-        )
     from smartmemory_app import report_outbox
 
     try:
-        # Same data_dir as the install id above: one id, one outbox, one cap.
+        # Same data_dir as the install id: one id, one outbox, one cap.
         payload, accepted = report_outbox.enqueue(
-            payload,
-            fingerprint or uuid.uuid4().hex,
-            dedupe_seconds,
-            data_dir=data_dir,
-            manual=manual,
+            payload, fingerprint, dedupe_seconds, data_dir=data_dir, manual=manual
         )
     except report_outbox.ManualCapReached:
         return ReportResult("capped")
@@ -274,12 +244,19 @@ def report_exception(
         if is_expected(exc):
             return ReportResult("expected")  # Not a crash: nothing is captured.
         if not enabled():
-            flush_outbox()
-            return ReportResult("disabled")
+            return _disabled(data_dir)
         data_dir = data_dir or debug_log_path().parent
-        exceptions = _exception_list(exc, handled)
-        properties = _common(source, data_dir, args)
-        properties["$exception_list"] = exceptions
+        exceptions = report_schema.exception_list(exc, handled)
+        properties = {
+            **_versions(source),
+            "command": report_schema.command_name(
+                sys.argv[1:] if args is None else args
+            ),
+            **_log_outlines(data_dir, 30_000),
+            "$exception_list": exceptions,
+        }
+        if failed := report_schema.failed_checks(exc):
+            properties["failed_checks"] = failed
         if context:
             properties["diagnostic_step"] = next(
                 (
@@ -287,30 +264,15 @@ def report_exception(
                     for frame in reversed(exceptions[0]["stacktrace"]["frames"])
                     if frame["in_app"]
                 ),
-                source,
+                properties["source"],
             )
-            properties["doctor"] = context.get("doctor", [])
-        # CLI input values can be reflected in otherwise innocuous error messages.
-        inputs = (
-            arg.split("=", 1)[1] if arg.startswith("--") and "=" in arg else arg
-            for arg in (args or [])[1:]
-            if not arg.startswith("--") or "=" in arg
-        )
-        omitted = tuple(
-            private_text(arg)
-            for arg in inputs
-            if len(arg) >= 4 and "<redacted>" not in private_text(arg)
-        )
+            properties["doctor"] = report_schema.check_states(context.get("doctor", []))
         return _capture(
             "$exception",
             properties,
             data_dir,
-            omitted,
-            _fingerprint(exceptions, dedupe_key),
+            _fingerprint(exc, dedupe_key),
             dedupe_seconds,
-            hosts=endpoint_inventory(
-                sys.argv[1:] if args is None else args
-            ).private_hosts,
         )
     except Exception as error:
         log.warning("Crash report unavailable (%s)", type(error).__name__)
@@ -327,39 +289,27 @@ def report_event(
 ) -> ReportResult:
     """Send one anonymous, non-exception event (e.g. a hook deadline overrun).
 
-    Unlike ``report_exception`` this carries no log tails, no traceback and no
-    command arguments: only versions, OS and the caller's bounded properties,
-    which still pass the ``private_value`` text boundary. ``dedupe_key`` limits
-    it to one event per install per ``dedupe_seconds``. The event is queued in
+    Unlike ``report_exception`` this carries no log outline and no traceback: only
+    versions, OS and the properties ``report_schema.EVENTS`` lists for this event,
+    each from fixed values or numbers. ``dedupe_key`` limits it to one event per
+    install per ``dedupe_seconds``. The event is queued in
     the outbox first, then flushed for at most ``wait`` seconds; anything left
     is delivered by the next CLI or daemon start.
     """
     try:
         if not enabled():
-            return ReportResult("disabled")
+            return _disabled()
         data_dir = debug_log_path().parent
-        env = gather_environment()
-        payload = {
-            "$process_person_profile": False,
-            "$geoip_disable": True,
-            "report_id": uuid.uuid4().hex[:12],
-            "smartmemory_version": env.wrapper_version,
-            "smartmemory_core_version": env.core_version,
-            "python_version": env.python_version,
-            "os": env.os_version,
-            "source": "event",
-            **properties,
-        }
         fingerprint = hashlib.sha256(
             json.dumps(["event", event, dedupe_key]).encode()
         ).hexdigest()
         return _capture(
             event,
-            payload,
+            {**properties, **_versions("event")},
             data_dir,
-            fingerprint=fingerprint,
-            dedupe_seconds=dedupe_seconds,
-            wait=wait,
+            fingerprint,
+            dedupe_seconds,
+            wait,
         )
     except Exception as error:
         log.warning("Event report unavailable (%s)", type(error).__name__)
@@ -388,32 +338,61 @@ def crash_notice(exc: BaseException, args: list[str]) -> str:
     return ""
 
 
-def send_support_report(
-    texts: dict[str, str], contact_email: str | None = None
-) -> ReportResult:
-    """Explicit manual sends remain available when automatic reporting is off."""
-    try:
-        if not enabled():
-            flush_outbox()
-            return ReportResult("disabled")
-        data_dir = debug_log_path().parent
-        properties = _common("manual", data_dir, ["report", "--send"])
-        properties.update(
+def support_report(texts: dict[str, str], contact_email: str | None = None) -> dict:
+    """The complete body of a manual send. The CLI shows it, then sends this object.
+
+    Doctor output, settings and the user's message may be in it because the user reads
+    them first. Logs follow the automatic rule: nobody checks hundreds of lines.
+    """
+    data_dir = debug_log_path().parent
+    properties = {
+        **_versions("manual"),
+        "source": "manual",
+        **_log_outlines(data_dir, 8_000),
+        **private_value(
             {
                 "doctor": texts["doctor.txt"],
                 "environment": texts["environment.txt"],
                 "config": texts["config.txt"],
                 "message": texts.get("message.txt", ""),
-                "log_tail_cli": texts["cli-debug.log"],
-                "log_tail_daemon": texts["daemon.log"],
             }
-        )
-        return _capture(
-            "smartmemory_support_report",
-            properties,
-            data_dir,
-            manual=True,
-            contact_email=contact_email,
+        ),
+    }
+    if contact_email:
+        # Typed on purpose, so attached after the redactor, which would strip it.
+        properties["contact_email"] = contact_email
+        properties["$set"] = {"email": contact_email}
+        # False would make PostHog drop $set.
+        properties["$process_person_profile"] = True
+    return {
+        "api_key": _public_key(),
+        "event": "smartmemory_support_report",
+        "properties": properties,
+        "distinct_id": _install_id(data_dir),
+    }
+
+
+def render_support_report(report: dict) -> str:
+    """Every name and value of ``support_report``, for the user to read."""
+    rows = {"event": report["event"], "install id": report["distinct_id"]}
+    rows |= report["properties"]
+    lines = []
+    for name, value in rows.items():
+        text = value if isinstance(value, str) else json.dumps(value)
+        if "\n" in text:
+            lines += [f"{name}:", *("  " + line for line in text.splitlines())]
+        else:
+            lines.append(f"{name}: {text}")
+    return "\n".join(lines)
+
+
+def send_support_report(report: dict) -> ReportResult:
+    """Send what the user was shown. Off means off for a manual send too."""
+    try:
+        if not enabled():
+            return _disabled()
+        return _queue(
+            report, debug_log_path().parent, uuid.uuid4().hex, wait=0.4, manual=True
         )
     except Exception as error:
         log.warning("Support report unavailable (%s)", type(error).__name__)

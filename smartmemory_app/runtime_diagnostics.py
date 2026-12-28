@@ -140,7 +140,9 @@ def install_daemon_diagnostics(data_dir: Path, *, redact_output: bool = False) -
         )
         handler._smartmemory_daemon_file = True
         handler.setFormatter(
-            RedactingFormatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+            RedactingFormatter(
+                "%(asctime)s %(levelname)s %(name)s [%(filename)s:%(lineno)d]: %(message)s"
+            )
         )
         root.addHandler(handler)
         root.setLevel(logging.INFO)

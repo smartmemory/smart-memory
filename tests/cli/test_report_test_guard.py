@@ -14,16 +14,18 @@ SENDERS = {
         "hook_deadline_exceeded", {"phase": "x"}, dedupe_key="k", wait=2
     ).status,
     "send_support_report": lambda: crash_reporter.send_support_report(
-        {
-            k: ""
-            for k in (
-                "doctor.txt",
-                "environment.txt",
-                "config.txt",
-                "cli-debug.log",
-                "daemon.log",
-            )
-        }
+        crash_reporter.support_report(
+            {
+                k: ""
+                for k in (
+                    "doctor.txt",
+                    "environment.txt",
+                    "config.txt",
+                    "cli-debug.log",
+                    "daemon.log",
+                )
+            }
+        )
     ).status,
     "launch_metrics.emit": lambda: launch_metrics.emit("setup.complete"),
 }

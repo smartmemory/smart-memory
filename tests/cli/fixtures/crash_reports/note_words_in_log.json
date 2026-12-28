@@ -1,0 +1,113 @@
+{
+ "api_key": "phc_test_public",
+ "event": "$exception",
+ "distinct_id": "00000000-0000-4000-8000-000000000000",
+ "properties": {
+  "$process_person_profile": false,
+  "$geoip_disable": true,
+  "report_id": "8068e1c7a0bc",
+  "smartmemory_version": "2.0.28.post2",
+  "smartmemory_core_version": "2.0.28",
+  "python_version": "3.12.13",
+  "os": "macOS-27.3-arm64-arm-64bit",
+  "command": "admin --legacy-jsonl --dry-run",
+  "source": "cli",
+  "log_tail_cli": "2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'pyenv': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'nodemon': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'pm2': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'supervisor': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'systemd': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'nginx': public=service vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'caddy': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'apache http server': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'httpd': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'haproxy': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'traefik': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'envoy': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'istio': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'linkerd': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'grafana': public=service vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'loki': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'jaeger': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'opentelemetry': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'otel': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'zipkin': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'vault': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'hashicorp vault': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'trivy': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'snyk': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'sonarqube': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'dependabot': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 DEBUG smartmemory.pipeline.stages.entity_ruler: Pattern collision 'renovate': public=tool vs workspace=TOOL \u2192 workspace wins (higher-precedence layer)\n2026-12-28T08:14:52+0800 WARNING smartmemory.pipeline.stages.entity_ruler: 1095 pattern collision(s) between public and workspace layers \u2014 workspace wins on each (e.g. 'claude'); per-key detail at DEBUG\n2026-12-28T08:14:52+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:14:52+0800 WARNING smartmemory.pipeline.stages.llm_extract: llm_extract disabled (extraction.llm_extract.enabled=False): skipping LLM entity and relation extraction for this item. llm_entities and llm_relations stay empty, so relations come from the entity ruler only and extraction_status is 'ruler_only'.\n2026-12-28T08:14:52+0800 INFO smartmemory.pipeline.stages.ontology_constrain: ontology_constrain: 1 entities outside the 'finance' domain scope (e.g. 'April' as 'temporal')\n2026-12-28T08:14:52+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:14:52+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:14:52+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:14:52+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:14:52+0800 DEBUG smartmemory.plugins.embedding: Cache miss for embedding: REALADDTWO Marta Lindqvist will resign from Halvor...\n2026-12-28T08:14:52+0800 INFO smartmemory.plugins.embedding: Torch embedding runtime is unavailable; using the ONNX CPU runtime; no action is needed for embeddings. Reranking needs torch: pip install \"smartmemory-core[torch]\", then restart SmartMemory (sm restart).\n2026-12-28T08:14:52+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:14:52+0800 DEBUG smartmemory.configuration.manager: Config file not found: ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json. Using empty config.\n2026-12-28T08:14:52+0800 DEBUG smartmemory.configuration.manager: Configuration loaded with 1 top-level keys\n2026-12-28T08:14:52+0800 DEBUG smartmemory.configuration.manager: Configuration validation completed\n2026-12-28T08:14:52+0800 DEBUG smartmemory.ontology.evidence_store: Evidence accrual skipped on lite backend: Backend 'sqlite' does not support capability 'ontology_evidence_store': evidence accrual not supported in lite mode\n2026-12-28T08:14:52+0800 DEBUG smartmemory.ontology.evidence_store: Evidence accrual skipped on lite backend: Backend 'sqlite' does not support capability 'ontology_evidence_store': evidence accrual not supported in lite mode\n2026-12-28T08:14:52+0800 DEBUG smartmemory.progress: progress: Redis unavailable \u2014 event not emitted (run_id=c7eb9091-4f41-47f4-a320-6a76ab97a4f8 seq=1 kind=pipeline.dag status=ok)\n2026-12-28T08:14:53+0800 INFO smartmemory.smart_memory: PPR invalidation disabled: backend has no workspace scope (OSS mode)\n2026-12-28T08:14:53+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:14:53+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:14:53+0800 DEBUG smartmemory.memory.pipeline.stages.crud: Generated and stored embedding for ef78b029cba9fed856ded6898bc24976\n2026-12-28T08:14:53+0800 WARNING smartmemory.pipeline.stages.discoverability: Low discoverability (0.31) for item ef78b029cba9fed856ded6898bc24976 [1 total low-score items] \u2014 entities=2, relations=0, unresolved=1\n2026-12-28T08:14:53+0800 DEBUG smartmemory.configuration.environment: Could not find config file at config.json, ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/work/config.json, or ~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/config.json. Using empty config.\n2026-12-28T08:14:53+0800 INFO smartmemory.redis_gate: pipeline event producer disabled: Redis is not configured for this local/Lite memory (set REDIS_URL, or REDIS_HOST/REDIS_PORT, to enable). Lost: smartmemory:pipeline events for background consumers\n2026-12-28T08:14:53+0800 INFO smartmemory.temporal.version_tracker: Created version 1 for item ef78b029cba9fed856ded6898bc24976\n2026-12-28T08:14:53+0800 DEBUG smartmemory.smart_memory: close: releasing SQLiteOntologyStore\n2026-12-28T08:14:53+0800 DEBUG smartmemory.smart_memory: close: releasing SQLiteBackend\n2026-12-28T08:14:53+0800 DEBUG smartmemory.smart_memory: close: releasing vector_backend\n2026-12-28T08:14:54+0800 DEBUG smartmemory_app.cli: startup diagnostics: smartmemory=2.0.28.post2 smartmemory-core=2.0.28 python=3.12.13 platform=macOS-27.3-arm64-arm-64bit daemon_url=http://127.0.0.1:19442\n2026-12-28T08:14:55+0800 DEBUG smartmemory.plugins.registry: PluginRegistry initialized\n2026-12-28T08:14:55+0800 DEBUG smartmemory.plugins.registry: Created global plugin registry\n2026-12-28T08:14:55+0800 INFO smartmemory.plugins.registry: Registered reranker: cross-encoder v1.0.0\n2026-12-28T08:14:55+0800 INFO smartmemory.plugins.registry: Registered reranker: none v1.0.0",
+  "log_tail_daemon": "2026-12-28 08:14:20,814 INFO smartmemory.plugins.registry: Registered reranker: cross-encoder v1.0.0\n2026-12-28 08:14:20,817 INFO smartmemory.plugins.registry: Registered reranker: none v1.0.0\n2026-12-28 08:14:20,880 INFO smartmemory_app.storage: LLM route held off: no LLM provider, or a local one with no model chosen\n2026-12-28 08:14:20,882 INFO smartmemory_app.storage: LLM send paths blocked: llm_provider is none\n2026-12-28 08:14:21,777 INFO smartmemory.plugins.embedding: Torch embedding runtime is unavailable; using the ONNX CPU runtime; no action is needed for embeddings. Reranking needs torch: pip install \"smartmemory-core[torch]\", then restart SmartMemory (sm restart).\n2026-12-28 08:14:22,115 WARNING smartmemory.pipeline.model_router: ANTHROPIC_API_KEY is not set and gpt-4o-mini has no usable route: LLM extraction is disabled. Set ANTHROPIC_API_KEY to use claude-haiku-5-5.\n2026-12-28 08:14:22,116 INFO smartmemory.pipeline.model_router: LLM extraction route unavailable for gpt-4o-mini: No LLM is configured (llm_provider none): extraction is rules-only and sm ask lists matching memories. Turn it on with: sm setup\n2026-12-28 08:14:22,318 INFO smartmemory.graph.migrations.relprov_repair: switch sm2_relprov_membership OFF: relation membership is not dual-written; takes delete by scalar source_item (2.0 behaviour)\n2026-12-28 08:14:22,340 INFO smartmemory.smart_memory: Public knowledge grounding is off: this build ships no bundled entity snapshot, so extracted entities are not linked to Wikidata IDs.\n2026-12-28 08:14:22,341 INFO smartmemory.plugins.manager: Starting plugin discovery...\n2026-12-28 08:14:22,341 INFO smartmemory.plugins.manager: Loading built-in plugins...\n2026-12-28 08:14:22,365 INFO smartmemory.plugins.registry: Registered enricher: basic_enricher v1.0.0\n2026-12-28 08:14:22,366 INFO smartmemory.plugins.registry: Registered enricher: link_expansion_enricher v1.0.0\n2026-12-28 08:14:22,366 INFO smartmemory.plugins.registry: Registered enricher: sentiment_enricher v1.0.0\n2026-12-28 08:14:22,367 INFO smartmemory.plugins.registry: Registered enricher: extract_skills_tools v1.0.0\n2026-12-28 08:14:22,368 INFO smartmemory.plugins.registry: Registered enricher: topic_enricher v1.0.0\n2026-12-28 08:14:22,376 INFO smartmemory.plugins.registry: Registered extractor: llm v2.0.0\n2026-12-28 08:14:22,377 INFO smartmemory.plugins.registry: Registered extractor: llm_single v1.0.0\n2026-12-28 08:14:22,377 INFO smartmemory.plugins.registry: Registered extractor: conversation_aware_llm v1.0.0\n2026-12-28 08:14:22,378 INFO smartmemory.plugins.registry: Registered extractor: spacy v1.0.0\n2026-12-28 08:14:22,378 INFO smartmemory.plugins.registry: Registered extractor: gliner2 v2.0.0\n2026-12-28 08:14:22,413 INFO smartmemory.plugins.registry: Registered evolver: episodic_decay v2.0.0\n2026-12-28 08:14:22,413 INFO smartmemory.plugins.registry: Registered evolver: episodic_to_semantic v2.0.0\n2026-12-28 08:14:22,414 INFO smartmemory.plugins.registry: Registered evolver: episodic_to_zettel v2.0.0\n2026-12-28 08:14:22,414 INFO smartmemory.plugins.registry: Registered evolver: evaluation v1.0.0\n2026-12-28 08:14:22,415 INFO smartmemory.plugins.registry: Registered evolver: exponential_decay v1.0.0\n2026-12-28 08:14:22,415 INFO smartmemory.plugins.registry: Registered evolver: interference_based_consolidation v1.0.0\n2026-12-28 08:14:22,417 INFO smartmemory.plugins.registry: Registered evolver: pattern_curation v1.0.0\n2026-12-28 08:14:22,417 INFO smartmemory.plugins.registry: Registered evolver: retrieval_based_strengthening v1.0.0\n2026-12-28 08:14:22,418 INFO smartmemory.plugins.registry: Registered evolver: semantic_decay v2.0.0\n2026-12-28 08:14:22,420 INFO smartmemory.plugins.registry: Registered evolver: zettel_prune v3.0.0\n2026-12-28 08:14:22,422 INFO smartmemory.plugins.registry: Registered grounder: wikipedia_grounder v1.0.0\n2026-12-28 08:14:22,422 INFO smartmemory.plugins.registry: Registered grounder: public_knowledge_grounder v1.0.0\n2026-12-28 08:14:22,423 INFO smartmemory.plugins.manager: Discovering plugins via entry points...\n2026-12-28 08:14:22,431 INFO smartmemory.plugins.manager: Plugin discovery complete. Loaded 27 new plugins (total: 27)\n2026-12-28 08:14:22,432 INFO smartmemory.similarity.framework: Enhanced Similarity Framework initialized\n2026-12-28 08:14:22,435 INFO smartmemory.search.pending_facade: Pending reads bound at construction: empty intake port (refuses once an admission door opens), workspace visibility from the scope provider\n2026-12-28 08:14:22,446 INFO smartmemory.search.pending_facade: Pending reads bound at Lite admission bind: LitePendingRows(max_text_chars=None, clock=<built-in function time>, _entries={}, _cursors={}, _lock=<unlocked _thread.RLock object owner=0 count=0 at 0x10f6fba40>, db_path='~/.smartmemory/memory.db')\n2026-12-28 08:14:22,485 WARNING smartmemory.models.compat.dataclass_model: Unresolvable annotation 'retire' on DecisionSupersedeConfig.amends_mode (NameError) \u2014 this field will NOT be reconstructed by from_dict() and will stay a raw dict after a serialization round-trip. Import the referenced type at runtime rather than under TYPE_CHECKING.\n2026-12-28 08:14:22,486 WARNING smartmemory.models.compat.dataclass_model: Unresolvable annotation 'related_in_read' on DecisionSupersedeConfig.rules_order (NameError) \u2014 this field will NOT be reconstructed by from_dict() and will stay a raw dict after a serialization round-trip. Import the referenced type at runtime rather than under TYPE_CHECKING.\n2026-12-28 08:14:22,522 INFO smartmemory.redis_gate: ruler hot-reload disabled: Redis is not configured for this local/Lite memory (set REDIS_URL, or REDIS_HOST/REDIS_PORT, to enable). Lost: entity-ruler pattern hot-reload pub/sub\n2026-12-28 08:14:22,525 INFO smartmemory.redis_gate: background job queues disabled: Redis is not configured for this local/Lite memory (set REDIS_URL, or REDIS_HOST/REDIS_PORT, to enable). Lost: Redis Streams job enqueue (smartmemory:jobs:*) for background workers\n2026-12-28 08:14:22,645 INFO smartmemory.ontology.seed_rom: Loaded 32375 seed ROM entity patterns (in-process, read-only)\n2026-12-28 08:14:22,665 WARNING smartmemory.temporal.field_edit: SmartMemory.update_properties: a write marked bookkeeping by smartmemory.memory.ingestion.enrichment.EnrichmentPipeline.run_enrichment changed tags of note 9b45cb4c84902d8ee00eebd0c33cbce9; versioned anyway\n2026-12-28 08:14:22,672 INFO smartmemory.smart_memory: PPR invalidation disabled: backend has no workspace scope (OSS mode)\n2026-12-28 08:14:22,674 INFO smartmemory.memory.ingestion.enrichment: Applied 11 enrichment properties to memory item 9b45cb4c84902d8ee00eebd0c33cbce9\n2026-12-28 08:14:53,841 WARNING smartmemory.temporal.field_edit: SmartMemory.update_properties: a write marked bookkeeping by smartmemory.memory.ingestion.enrichment.EnrichmentPipeline.run_enrichment changed tags of note ef78b029cba9fed856ded6898bc24976; versioned anyway\n2026-12-28 08:14:53,848 INFO smartmemory.memory.ingestion.enrichment: Applied 11 enrichment properties to memory item ef78b029cba9fed856ded6898bc24976",
+  "$exception_list": [
+   {
+    "type": "ValueError",
+    "value": "Expected _type='smartmemory-corpus', got 'boom'",
+    "mechanism": {
+     "handled": false,
+     "synthetic": false
+    },
+    "stacktrace": {
+     "type": "raw",
+     "frames": [
+      {
+       "filename": "cli.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/smartmemory_app/cli.py",
+       "function": "main",
+       "lineno": 506,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "main",
+       "lineno": 1560,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "cli.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/smartmemory_app/cli.py",
+       "function": "invoke",
+       "lineno": 546,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 2054,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 2054,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 1414,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "core.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/click/core.py",
+       "function": "invoke",
+       "lineno": 911,
+       "in_app": false,
+       "platform": "python"
+      },
+      {
+       "filename": "cli.py",
+       "abs_path": "~/reg/my/SmartMemory/scratch/2026-12-28-crash-report-check/venv/lib/python3.12/site-packages/smartmemory_app/cli.py",
+       "function": "<omitted>_cmd",
+       "lineno": 3894,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "reader.py",
+       "abs_path": "build/lib/smartmemory/corpus/reader.py",
+       "function": "read_header",
+       "lineno": 114,
+       "in_app": true,
+       "platform": "python"
+      },
+      {
+       "filename": "format.py",
+       "abs_path": "build/lib/smartmemory/corpus/format.py",
+       "function": "parse",
+       "lineno": 108,
+       "in_app": true,
+       "platform": "python"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

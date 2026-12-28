@@ -34,7 +34,7 @@ def test_setup_equals_path_host_absent_from_captured_payload(
     assert post.call_count == 1
     body = json.dumps(post.call_args.args[0])
     assert host not in body
-    assert "certificate is not valid" in body
+    assert "certificate" not in body and "RuntimeError" in body
 
 
 def test_failed_post_result_lock_timeout_recovers_with_live_pid(monkeypatch, caplog):

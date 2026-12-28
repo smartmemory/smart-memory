@@ -1,3 +1,17 @@
+## Unreleased - Crash reports carry no user text, and off means off (BUG-LITE-CRASH-REPORT-CARRIES-USER-TEXT-1)
+
+- security: automatic crash reports carried log lines and error messages through a word filter, so a search query or the start of a note could go out. A report is now built from a fixed list of fields: versions, operating system, command and option names, error class names, stack frames, and time, level, logger, file and line of recent log lines. Message texts stay on the machine, except our own fixed sentences with empty placeholders.
+- security: a file, function, class or logger name is sent only when it is written in Python, in SmartMemory or in a package on a fixed list of what SmartMemory installs (`report_names.PACKAGES`). Being in site-packages is not enough. A function or class made at run time does not pass, whatever file it claims. Everything else is `<other>`, or the nearest known class. The last check before a report is queued looks every name up again.
+- security: the usage events `index.start` and `index.complete` no longer carry the repository name. Every usage event has a fixed list of fields, numbers and fixed words only, applied in the command and again in the daemon's `/launch/event` route. The route no longer forwards an event it does not know. The hosted "repositories per active user" chart gets no data from this version on.
+- security: reports an older version left in the outbox are deleted unsent, with one warning.
+- fix: `SMARTMEMORY_CRASH_REPORTS` turned reports off only for `0`. Now `0`, `false`, `no` and `off` do, in any case, in the variable and in the config file. An empty or unknown value also turns them off, with one warning. The variable cannot turn on what the config file turned off, and a config file that cannot be read counts as off. When off, nothing is queued or sent, and the next start or error deletes what waits in the outbox, malformed and unfinished files included.
+- change: `smartmemory report --send` prints the exact report before it asks, and also with `--yes`. Its logs follow the automatic rule.
+- feature: a report about a refused install names the `doctor` checks that failed.
+- change: daemon and debug log lines name the source file and line.
+- fix: stack frames of the published core library keep their names. It has compiled files only, and those were not recognised.
+- docs: the README lists what a report contains, and says that crash reports and usage events have two separate switches and what each sends.
+- test: `tests/cli/test_crash_report_no_user_text.py`, `tests/cli/test_crash_report_fixed_names.py`, `tests/unit/test_launch_event_fields.py`.
+
 ## Unreleased - Quick saves start one worker (BUG-LITE-WORKERS-PILE-UP-ON-QUICK-SAVES-1)
 
 - fix: several saves in quick succession, from the command line or through the daemon, each started a background worker until the first one had loaded. The app now uses the core library's start rule (`start_worker_once`) for every worker it starts, so they share one. A worker that dies while it loads is replaced by the next save.

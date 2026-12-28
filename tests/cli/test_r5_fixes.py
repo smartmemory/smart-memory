@@ -49,7 +49,7 @@ def test_unsaved_and_os_endpoints_captured(monkeypatch, tmp_path, source):
     assert result.status == "sent"
     body = json.dumps(post.call_args.args[0])
     assert host not in body
-    assert "certificate is not valid" in body
+    assert "certificate" not in body and "RuntimeError" in body
 
 
 def test_startup_flush_before_unconsumed_hook_after_reservation_crash(
@@ -121,7 +121,7 @@ def test_corrupt_bookkeeping_does_not_block_or_resend(name, bad, caplog):
         "[]",
         "{}",
         '{"payload": []}',
-        '{"payload": {"properties": {"report_id": []}}}',
+        '{"format": 2, "payload": {"properties": {"report_id": []}}}',
     ],
 )
 def test_bad_envelope_does_not_block_healthy_sibling(bad, caplog):
@@ -156,7 +156,13 @@ def test_full_backlog_enqueue_during_send_preserves_new_recurrence(monkeypatch):
     for i in range(outbox.MAX_REPORTS):
         path = root / f"f{i}.json"
         path.write_text(
-            json.dumps({"payload": payload(f"original-{i}"), "created": now - 90000})
+            json.dumps(
+                {
+                    "format": outbox.FORMAT,
+                    "payload": payload(f"original-{i}"),
+                    "created": now - 90000,
+                }
+            )
         )
         os.utime(path, (now - 90000 + i, now - 90000 + i))
     entered, release = threading.Event(), threading.Event()

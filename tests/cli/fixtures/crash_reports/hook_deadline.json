@@ -1,0 +1,27 @@
+{
+ "api_key": "phc_test_public",
+ "event": "hook_deadline_exceeded",
+ "distinct_id": "00000000-0000-4000-8000-000000000000",
+ "properties": {
+  "$process_person_profile": false,
+  "$geoip_disable": true,
+  "report_id": "e53a510ee6c9",
+  "smartmemory_version": "2.0.28.post2",
+  "smartmemory_core_version": "2.0.28",
+  "python_version": "3.12.13",
+  "os": "macOS-27.3-arm64-arm-64bit",
+  "source": "event",
+  "command": "lifecycle recall",
+  "phase": "engine",
+  "elapsed_s": 0.051,
+  "deadline_s": 0.05,
+  "phase_timings": {
+   "start": 0.0,
+   "payload": 0.0,
+   "persist_prompt": 0.019,
+   "daemon": 0.001,
+   "engine": 0.031
+  },
+  "platform_system": "Darwin"
+ }
+}

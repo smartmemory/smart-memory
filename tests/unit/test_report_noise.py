@@ -217,7 +217,11 @@ def test_manual_send_is_capped_per_install_per_day(monkeypatch, tmp_path):
     statuses = []
     for home in itertools.islice(itertools.cycle(homes), 30):
         _use_home(monkeypatch, home)
-        statuses.append(crash_reporter.send_support_report(_texts()).status)
+        statuses.append(
+            crash_reporter.send_support_report(
+                crash_reporter.support_report(_texts())
+            ).status
+        )
     cap = report_outbox.MANUAL_DAILY_CAP
     assert cap == 5
     assert len(posts) == cap
@@ -228,7 +232,7 @@ def test_manual_cap_does_not_block_crash_reports(monkeypatch, tmp_path):
     shared, homes = _two_homes(monkeypatch, tmp_path)
     monkeypatch.setattr(crash_reporter, "_post", lambda p: True)
     for _ in range(report_outbox.MANUAL_DAILY_CAP + 2):
-        crash_reporter.send_support_report(_texts())
+        crash_reporter.send_support_report(crash_reporter.support_report(_texts()))
     result = crash_reporter.report_exception(RuntimeError("real"), source="t")
     assert result.status in {"sent", "queued"}
 
