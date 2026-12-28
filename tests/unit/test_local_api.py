@@ -297,7 +297,10 @@ class TestAsk:
         monkeypatch.setenv("GROQ_API_KEY", "bogus-not-a-real-key")
         monkeypatch.setattr(
             "smartmemory_app.config.load_config",
-            lambda: SmartMemoryConfig(mode="local", llm_provider="groq"),
+            # This stand-in skips the real config, which reads the suite's "reports off".
+            lambda: SmartMemoryConfig(
+                mode="local", llm_provider="groq", crash_reports=False
+            ),
         )
         # Synthesized ask goes through core's AskManager with the daemon's llm_fn and one evidence
         # row (with none, no model is called: CLAIMS-02-FIX1).
