@@ -846,13 +846,32 @@ for background processing. The default scope is memories marked `ruler_only` or
 
 ## Having trouble?
 
-Automatic anonymous crash reports are on by default. They include versions, redacted
-error frames and bounded log tails. Credentials, memory bodies, private API/proxy hosts and home-directory names
-are removed, including OS proxy identities and unsaved setup endpoints. Disable them with `SMARTMEMORY_CRASH_REPORTS=0` or
-`crash_reports = false` in the config file's `[smartmemory]` section.
+Automatic anonymous crash reports are on by default. A report contains only:
+
+- the SmartMemory, core library and Python versions, and the operating system
+- the command name and the names of its options, never their values
+- error class names, and for each stack frame of SmartMemory or an installed library its file, function and line
+- from the last log lines: time, level, logger name, source file and line
+- for an installation failure: the step, and the name and state of each `doctor` check
+- a random report ID and a random install ID
+
+The text of an error message or a log line stays on your machine. The exception is a short list of fixed
+sentences written by us, sent with every variable part left empty. Your notes, search queries, file contents,
+folder names, host names and keys are not part of a report. Two events without an error are sent the same way: a hook that ran out
+of time (hook name, phase, durations, operating system) and a first-run tour step that failed (step and a
+fixed reason).
+
+Turn reports off with `SMARTMEMORY_CRASH_REPORTS=0` or `crash_reports = false` in the config file's
+`[smartmemory]` section. `0`, `false`, `no` and `off` all work, in any case. An empty or unknown value also turns them
+off, and prints one warning on your machine. Either place is enough: the variable cannot turn on what the
+config file turned off. When reports are off nothing is queued, and reports that were waiting are deleted unsent.
+
+Reports queued by an older version could contain log text. They are deleted, not sent, the first time a
+newer version looks at the queue. Restart a running daemon after an upgrade (`smartmemory restart`) so that it uses the
+new rules.
 
 Handled installation failures also send anonymous reports and print a relevant doctor fix
-plus the report ID when sending finishes promptly. Reports are saved after privacy filtering in a durable outbox at
+plus the report ID when sending finishes promptly. Reports are saved in a durable outbox at
 `~/.smartmemory/report-outbox` before sending. Interactive commands wait at most
 400 ms for transport. Queued reports retry on non-lifecycle CLI and daemon starts. Cancelling a prompt or entering an invalid flag does not send a report.
 A passing first-run native check is cached for the installed version. Hook shell failures
@@ -862,7 +881,7 @@ Markers are consumed only after their report is durably queued. The outbox retai
 up to 50 reports for 14 days. A delivery receipt prevents a recovered report from
 being sent again, and its original hook signature remains deduplicated. Malformed
 queue files are quarantined with a warning, keeping at most 10 copies, while healthy
-reports continue. Opting out deletes queued reports without sending them.
+reports continue.
 
 `smartmemory doctor` reads the local SQLite and vector stores, checks vector dimensions
 and item counts, and inspects owner metadata without acquiring the write lock. A verified healthy
@@ -883,7 +902,9 @@ redirects the existing reporter to a local capture server. Its default is PostHo
 Keep `SMARTMEMORY_CRASH_REPORTS=0` for tests that do not explicitly exercise reporting.
 
 Run `smartmemory doctor`, then `smartmemory report "What went wrong" --send` to send
-support diagnostics after confirmation. Use `--yes` to skip the prompt. Quote the printed
+support diagnostics. The command prints the exact report first and asks before it sends. It can contain your message,
+your contact email, the `doctor` output and your settings with keys removed. Its logs follow the same rule as
+automatic reports. `--yes` still prints the report but sends it without asking. Quote the printed
 report ID to support@smartmemory.ai. If delivery cannot be confirmed within the wait budget, the command reports that
 the upload is queued and saves a local support zip. With reporting disabled, it
 only saves the local zip.
@@ -896,7 +917,8 @@ Automatic crash reports never include your email. They share an anonymous instal
 `smartmemory report --zip` creates a local support archive. Existing queued reports
 may retry on CLI startup, unless reporting is disabled.
 Email the file at the printed path to support@smartmemory.ai. The archive includes
-redacted diagnostics, configuration and recent CLI and daemon logs.
+redacted diagnostics, configuration and recent CLI and daemon logs. The logs can still contain words from
+your notes or searches, so read the files in it before you send it. Nothing in it is sent for you.
 Use `smartmemory report --zip "PATH"` to choose where to save it.
 
 For slow model downloads, increase `HF_HUB_DOWNLOAD_TIMEOUT` and retry `smartmemory setup`.

@@ -95,7 +95,7 @@ def test_exception_payload_chain_privacy_and_persisted_identity(capture, tmp_pat
     props = payload["properties"]
     assert props["report_id"] == result.report_id
     assert props["$process_person_profile"] is False
-    assert props["command"] == "add --api-key"
+    assert props["command"] == "add"
     assert props["source"] == "cli"
     assert {
         "smartmemory_version",
@@ -108,17 +108,20 @@ def test_exception_payload_chain_privacy_and_persisted_identity(capture, tmp_pat
     assert exceptions[0]["mechanism"] == {"handled": False, "synthetic": False}
     frame = exceptions[0]["stacktrace"]["frames"][-1]
     assert frame == {
-        "filename": "probe.py",
-        "abs_path": "~/smartmemory_app/probe.py",
-        "function": "fail",
-        "lineno": 5,
-        "in_app": True,
+        # A file in the user's folders, whatever its name says, is not library code.
+        "filename": "<other>",
+        "abs_path": "<other>",
+        "function": "<other>",
+        "lineno": 0,
+        "in_app": False,
         "platform": "python",
     }
     assert exceptions[0]["stacktrace"]["type"] == "raw"
     rendered = json.dumps(payload, ensure_ascii=False)
     assert KEY not in rendered and MEMORY not in rendered
-    assert str(Path.home()) not in rendered and "<redacted>" in rendered
+    assert str(Path.home()) not in rendered
+    assert {item["value"] for item in exceptions} == {"(message kept on this machine)"}
+    assert "safe diagnostic" not in rendered
     assert len(props["log_tail_cli"].encode()) <= 30_000
     assert len(props["log_tail_daemon"].encode()) <= 30_000
     assert (
@@ -311,7 +314,9 @@ def test_manual_send_and_failed_send_same_bundle(
         with zipfile.ZipFile(target) as archive:
             assert archive.read("doctor.txt").decode() == props["doctor"]
             assert archive.read("message.txt").decode() == props["message"]
-            assert archive.read("daemon.log").decode() == props["log_tail_daemon"]
+            kept = archive.read("daemon.log").decode()
+            assert "INFO safe" in kept and MEMORY not in kept and KEY not in kept
+        assert "safe" not in props["log_tail_daemon"]
 
 
 def test_manual_send_declined_has_no_capture(capture, monkeypatch):
@@ -409,23 +414,26 @@ def test_cli_input_reflected_in_errors_and_logs_is_omitted(capture, tmp_path):
     )
     assert result.status == "sent"
     assert MEMORY not in json.dumps(capture["rows"][0])
-    assert (
-        "<omitted>" in capture["rows"][0]["properties"]["$exception_list"][0]["value"]
+    assert capture["rows"][0]["properties"]["$exception_list"][0]["value"] == (
+        "(message kept on this machine)"
     )
 
 
 def test_byte_truncated_memory_body_is_not_uploaded(capture, tmp_path):
     for name in ("cli-debug.log", "daemon.log"):
         (tmp_path / name).write_text(
-            "DEBUG daemon request: kwargs=" + MEMORY * 2000 + "\nINFO recovered\n"
+            "DEBUG daemon request: kwargs="
+            + MEMORY * 2000
+            + "\n2026-12-28 09:00:00,000 INFO smartmemory_app.cli [cli.py:7]: recovered\n"
         )
     assert (
         reporter.report_exception(RuntimeError("failure"), source="daemon").status
         == "sent"
     )
     props = capture["rows"][0]["properties"]
-    assert props["log_tail_cli"] == "INFO recovered"
-    assert props["log_tail_daemon"] == "INFO recovered"
+    for name in ("log_tail_cli", "log_tail_daemon"):
+        assert "smartmemory_app.cli" in props[name] and "cli.py:7" in props[name]
+        assert "recovered" not in props[name]
     assert MEMORY not in json.dumps(capture["rows"][0])
 
 

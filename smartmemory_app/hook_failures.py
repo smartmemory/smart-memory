@@ -10,9 +10,9 @@ from pathlib import Path
 from filelock import FileLock, Timeout
 
 from smartmemory_app.crash_reporter import report_exception
+from smartmemory_app.report_schema import HOOKS
 
 log = logging.getLogger(__name__)
-HOOKS = frozenset({"orient", "recall", "observe", "learn", "distill", "persist"})
 _HINT_BASE = "Fix: smartmemory setup (repairs hook registration)."
 
 

@@ -315,6 +315,27 @@ def config_path() -> Path:
     return base / "smartmemory" / "config.toml"
 
 
+_SWITCH_ON = frozenset({"1", "true", "yes", "on"})
+_SWITCH_OFF = frozenset({"0", "false", "no", "off"})
+_warned_switches: set[str] = set()
+
+
+def crash_reports_switch(value: object, origin: str) -> bool:
+    """The one reading of the crash report switch: anything but a clear yes is off."""
+    text = str(value).strip().lower()
+    if text in _SWITCH_ON:
+        return True
+    if text not in _SWITCH_OFF and origin not in _warned_switches:
+        _warned_switches.add(origin)
+        # The value is not repeated: it may be anything.
+        log.warning(
+            "Crash reports are off: the value of %s is not one of 1, true, yes, on, "
+            "0, false, no, off",
+            origin,
+        )
+    return False
+
+
 def load_config(apply_env: bool = True) -> SmartMemoryConfig:
     """Load config from file, apply env var overrides.
 
@@ -323,8 +344,9 @@ def load_config(apply_env: bool = True) -> SmartMemoryConfig:
     file for every project (CLI-ENV-DETECT-1).
 
     Missing file → SmartMemoryConfig(mode=None) (unconfigured).
-    Invalid TOML → warns and returns unconfigured (never raises).
-    Env vars are applied after file parse and always win.
+    Invalid TOML → warns and returns unconfigured, crash reports off (never raises).
+    Env vars are applied after file parse and win, except SMARTMEMORY_CRASH_REPORTS:
+    either it or the file turns crash reports off.
     """
     # CLI-ENV-DETECT-1: this project's ignore/override decisions about inherited
     # SMARTMEMORY_* variables apply before any of them is read (env_pin).
@@ -348,7 +370,15 @@ def load_config(apply_env: bool = True) -> SmartMemoryConfig:
                     stacklevel=2,
                 )
                 file_mode = None
-            cfg.crash_reports = sm.get("crash_reports", True)
+            # Also honoured above the first section, where TOML puts a line that was
+            # written without one: a user who wrote "off" there means off.
+            cfg.crash_reports = all(
+                crash_reports_switch(
+                    table["crash_reports"], "crash_reports in the config file"
+                )
+                for table in (raw, sm)
+                if "crash_reports" in table
+            )
             email = sm.get("contact_email", "")
             cfg.contact_email = email if isinstance(email, str) else ""
             cfg.hook_sync = sm.get("hook_sync", True) is not False
@@ -366,8 +396,10 @@ def load_config(apply_env: bool = True) -> SmartMemoryConfig:
             cfg.daemon_port = local.get("daemon_port", 9014)
             cfg.data_dir = local.get("data_dir", "~/.smartmemory")
         except Exception as exc:
+            cfg.crash_reports = False  # The file may say off: we cannot know.
             warnings.warn(
-                f"Failed to parse config at {path}: {exc} (treating as unconfigured).",
+                f"Failed to parse config at {path}: {exc} (treating as unconfigured, "
+                "crash reports off).",
                 stacklevel=2,
             )
 
@@ -407,8 +439,10 @@ def load_config(apply_env: bool = True) -> SmartMemoryConfig:
     if dp := os.environ.get("SMARTMEMORY_DAEMON_PORT"):
         cfg.daemon_port = int(dp)
 
-    if os.environ.get("SMARTMEMORY_CRASH_REPORTS") == "0":
-        cfg.crash_reports = False
+    # The variable can only turn reports off, never overrule "off" in the file.
+    if (switch := os.environ.get("SMARTMEMORY_CRASH_REPORTS")) is not None:
+        if not crash_reports_switch(switch, "SMARTMEMORY_CRASH_REPORTS"):
+            cfg.crash_reports = False
     if os.environ.get("SMARTMEMORY_HOOK_SYNC") == "0":
         cfg.hook_sync = False
 

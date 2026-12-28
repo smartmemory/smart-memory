@@ -57,11 +57,10 @@ def test_captured_config_doctor_privacy(monkeypatch, tmp_path):
         "C:\\\\Users",
         "/Users/",
         "/home/",
+        "localhost",
+        "custom-host",
     ):
         assert forbidden not in body, forbidden
-    assert "https://<custom-host>" in body
-    for allowed in ("localhost", "api.smartmemory.ai", "127.0.0.1", "[::1]"):
-        assert allowed in body
 
 
 def test_lifecycle_real_startup_skips_pending_diagnostics(tmp_path):

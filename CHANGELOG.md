@@ -1,3 +1,14 @@
+## Unreleased - Crash reports carry no user text, and off means off (BUG-LITE-CRASH-REPORT-CARRIES-USER-TEXT-1)
+
+- security: automatic crash reports carried log lines and error messages through a word filter, so a search query or the start of a note could go out. A report is now built from a fixed list of fields: versions, operating system, command and option names, error class names, stack frames of installed code, and time, level, logger, file and line of recent log lines. Message texts stay on the machine, except our own fixed sentences with empty placeholders.
+- security: reports an older version left in the outbox are deleted unsent, with one warning.
+- fix: `SMARTMEMORY_CRASH_REPORTS` turned reports off only for `0`. Now `0`, `false`, `no` and `off` do, in any case, in the variable and in the config file. An empty or unknown value also turns them off, with one warning. The variable cannot turn on what the config file turned off, and a config file that cannot be read counts as off. When off, nothing is queued or sent.
+- change: `smartmemory report --send` prints the exact report before it asks, and also with `--yes`. Its logs follow the automatic rule.
+- feature: a report about a refused install names the `doctor` checks that failed.
+- change: daemon and debug log lines name the source file and line.
+- docs: the README lists what a report contains.
+- test: `tests/cli/test_crash_report_no_user_text.py`.
+
 ## Unreleased - Quick saves start one worker (BUG-LITE-WORKERS-PILE-UP-ON-QUICK-SAVES-1)
 
 - fix: several saves in quick succession, from the command line or through the daemon, each started a background worker until the first one had loaded. The app now uses the core library's start rule (`start_worker_once`) for every worker it starts, so they share one. A worker that dies while it loads is replaced by the next save.
