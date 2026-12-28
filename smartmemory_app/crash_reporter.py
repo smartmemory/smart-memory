@@ -45,7 +45,8 @@ def flush_outbox(data_dir: Path | None = None) -> set[str]:
         roots = [report_outbox.directory(data_dir)]
         roots += [r for r in report_outbox.roots() if r not in roots]
         if not enabled():
-            for root in roots:
+            # A test run is not the user's choice, so it leaves a real outbox alone.
+            for root in [] if under_test() else roots:
                 report_outbox.discard(root)
             return delivered
         for root in roots:
@@ -53,6 +54,12 @@ def flush_outbox(data_dir: Path | None = None) -> set[str]:
     except Exception as exc:
         log.warning("Report outbox unavailable (%s)", type(exc).__name__)
     return delivered
+
+
+def _disabled(data_dir: Path | None = None) -> ReportResult:
+    """Off also clears what waits, now: the next start may be days away."""
+    flush_outbox(data_dir)
+    return ReportResult("disabled")
 
 
 def flush_in_background(
@@ -237,7 +244,7 @@ def report_exception(
         if is_expected(exc):
             return ReportResult("expected")  # Not a crash: nothing is captured.
         if not enabled():
-            return ReportResult("disabled")
+            return _disabled(data_dir)
         data_dir = data_dir or debug_log_path().parent
         exceptions = report_schema.exception_list(exc, handled)
         properties = {
@@ -291,7 +298,7 @@ def report_event(
     """
     try:
         if not enabled():
-            return ReportResult("disabled")
+            return _disabled()
         data_dir = debug_log_path().parent
         fingerprint = hashlib.sha256(
             json.dumps(["event", event, dedupe_key]).encode()
@@ -383,7 +390,7 @@ def send_support_report(report: dict) -> ReportResult:
     """Send what the user was shown. Off means off for a manual send too."""
     try:
         if not enabled():
-            return ReportResult("disabled")
+            return _disabled()
         return _queue(
             report, debug_log_path().parent, uuid.uuid4().hex, wait=0.4, manual=True
         )

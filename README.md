@@ -847,8 +847,8 @@ Automatic anonymous crash reports are on by default. A report contains only:
 
 - the SmartMemory, core library and Python versions, and the operating system
 - the command name and the names of its options, never their values
-- error class names, and for each stack frame of SmartMemory or an installed library its file, function and line
-- from the last log lines: time, level, logger name, source file and line
+- error class names, and for each stack frame its file, function and line, when they belong to Python, SmartMemory or a package that SmartMemory installs. Anything else, such as your own code or another package in the same environment, is sent as `<other>`. A class of yours is sent as the nearest known class it is based on
+- from the last log lines: time, level, logger name (`<other>` unless it is one of SmartMemory or a listed library), source file and line
 - for an installation failure: the step, and the name and state of each `doctor` check
 - a random report ID and a random install ID
 
@@ -861,7 +861,24 @@ fixed reason).
 Turn reports off with `SMARTMEMORY_CRASH_REPORTS=0` or `crash_reports = false` in the config file's
 `[smartmemory]` section. `0`, `false`, `no` and `off` all work, in any case. An empty or unknown value also turns them
 off, and prints one warning on your machine. Either place is enough: the variable cannot turn on what the
-config file turned off. When reports are off nothing is queued, and reports that were waiting are deleted unsent.
+config file turned off. When reports are off nothing is queued. The next CLI or daemon start, or the next error, deletes
+the reports that were waiting, unsent, together with malformed and unfinished report files. Hashes, counts and
+times for the daily limits stay in the folder.
+
+This switch covers crash reports only. SmartMemory also records a few usage events, and they have a
+**second switch**: `SMARTMEMORY_DISABLE_LAUNCH_METRICS=1` (only the value `1`). Neither switch changes the other.
+
+| Event | Fields |
+| --- | --- |
+| setup finished | `local` or `remote`, whether models are still loading, whether setup was resumed |
+| MCP client configured | `claude-code`, `cursor` or `codex`, whether it was a dry run |
+| code index started | the languages asked for: `python`, `typescript` or `all` |
+| code index finished | number of files, entities and edges, and the seconds it took |
+
+In local mode the events are written to `launch_events.jsonl` in your data directory and are not sent. In remote
+mode they go to the SmartMemory service you configured, with your API key, so they are not anonymous. They never
+contain a repository or folder name. Indexing code in remote mode still uploads the index itself, which
+has the repository name in it.
 
 Reports queued by an older version could contain log text. They are deleted, not sent, the first time a
 newer version looks at the queue. Restart a running daemon after an upgrade (`smartmemory restart`) so that it uses the
@@ -878,7 +895,7 @@ Markers are consumed only after their report is durably queued. The outbox retai
 up to 50 reports for 14 days. A delivery receipt prevents a recovered report from
 being sent again, and its original hook signature remains deduplicated. Malformed
 queue files are quarantined with a warning, keeping at most 10 copies, while healthy
-reports continue.
+reports continue. Turning reports off deletes those copies too.
 
 `smartmemory doctor` reads the local SQLite and vector stores, checks vector dimensions
 and item counts, and inspects owner metadata without acquiring the write lock. A verified healthy

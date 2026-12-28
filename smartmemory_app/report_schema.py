@@ -3,32 +3,37 @@
 Default deny (BUG-LITE-CRASH-REPORT-CARRIES-USER-TEXT-1). The reporter used to send log
 lines and exception messages through a word filter, so a search query or the first words
 of a note went out with them. Nothing here filters text. Each function builds its result
-from parts it can name in advance (a version, a class that exists in a library, a line
-number, a logger of ours), and ``outgoing`` drops every field without a rule.
+from parts it can name in advance (a version, a line number, a name written in a file of
+Python, SmartMemory or a listed package), and ``outgoing`` drops every field without a rule.
 """
 
-import importlib.util
 import logging
-import os
 import platform
 import re
-import site
 import sys
-import sysconfig
 from functools import lru_cache
 from pathlib import Path
+
+from smartmemory_app.report_names import (
+    OTHER,
+    OUR_PACKAGES,
+    class_name,
+    code_path,
+    function_names,
+    installed,
+    is_class_name,
+    is_ours,
+    our_roots,
+)
 
 log = logging.getLogger(__name__)
 
 # ── 1. Fixed lists ───────────────────────────────────────────────────────────
 
-OTHER = "<other>"
 MESSAGE_KEPT = "(message kept on this machine)"
-OUR_PACKAGES = ("smartmemory_app", "smartmemory")
 LIBRARY_LOGGERS = frozenset(
-    "asyncio fastapi filelock groq httpcore httpx huggingface_hub onnxruntime openai "
-    "sentence_transformers spacy starlette tokenizers torch transformers urllib3 usearch "
-    "uvicorn watchfiles".split()
+    "asyncio fastapi filelock httpcore httpx huggingface_hub onnxruntime openai spacy "
+    "starlette tokenizers urllib3 usearch uvicorn watchfiles".split()
 )
 SOURCES = frozenset(
     "asgi cli daemon daemon_thread doctor event hook-shell install tour".split()
@@ -99,76 +104,7 @@ TOUR_REASONS = frozenset(
 HOOK_COMMANDS = frozenset({"lifecycle orient", "lifecycle recall"})
 HOOK_PHASES = frozenset({"start", "payload", "daemon", "engine", "persist_prompt"})
 
-# ── 2. Where code may come from ──────────────────────────────────────────────
-
-
-@lru_cache(maxsize=1)
-def _our_roots() -> dict[str, Path]:
-    """Package name -> its real directory, found without importing the package."""
-    roots = {}
-    for name in OUR_PACKAGES:
-        try:
-            spec = importlib.util.find_spec(name)
-        except (ImportError, ValueError):
-            spec = None
-        for location in (spec.submodule_search_locations or ()) if spec else ():
-            roots[name] = Path(os.path.realpath(location))
-            break
-    return roots
-
-
-@lru_cache(maxsize=1)
-def _library_roots() -> tuple[Path, ...]:
-    """site-packages first: it usually sits inside the standard library directory."""
-    names = [sysconfig.get_path(key) for key in ("purelib", "platlib")]
-    names += [*site.getsitepackages(), site.getusersitepackages()]
-    names += [sysconfig.get_path(key) for key in ("stdlib", "platstdlib")]
-    return tuple(dict.fromkeys(Path(os.path.realpath(n)) for n in names if n))
-
-
-@lru_cache(maxsize=4096)
-def code_path(filename: str) -> str:
-    """``smartmemory_app/cli.py`` or ``click/core.py``; ``<other>`` for any other file.
-
-    The part before the package is never returned: a virtual environment sits in the
-    user's project folder.
-    """
-    if re.fullmatch(r"<frozen [\w.]+>", filename):
-        return filename
-    if not os.path.isabs(filename):
-        return OTHER
-    path = Path(os.path.realpath(filename))
-    for name, root in _our_roots().items():
-        if path.is_relative_to(root):
-            return f"{name}/{path.relative_to(root).as_posix()}"
-    for root in _library_roots():
-        if path.is_relative_to(root):
-            return path.relative_to(root).as_posix()
-    return OTHER
-
-
-def _is_ours(path: str) -> bool:
-    return path.split("/", 1)[0] in OUR_PACKAGES
-
-
-# ── 3. Exceptions ────────────────────────────────────────────────────────────
-
-
-def class_name(exc: BaseException) -> str:
-    """The nearest class that exists by that name in our code or a library.
-
-    A class made at run time, or one from the user's own code, is reported as its
-    nearest known base, so its name cannot carry text.
-    """
-    for cls in type(exc).__mro__:
-        module = sys.modules.get(cls.__module__)
-        if module is None or getattr(module, cls.__name__, None) is not cls:
-            continue
-        source = getattr(module, "__file__", None)
-        builtin = cls.__module__ in sys.builtin_module_names
-        if builtin or (source and code_path(source) != OTHER):
-            return cls.__name__
-    return "BaseException"
+# ── 2. Exceptions ────────────────────────────────────────────────────────────
 
 
 def message(exc: BaseException) -> str:
@@ -185,15 +121,14 @@ def message(exc: BaseException) -> str:
     return MESSAGE_KEPT
 
 
-def _frame(tb) -> dict:
-    path = code_path(tb.tb_frame.f_code.co_filename)
-    known = path != OTHER
+def _frame(path: str, function: str, line: int | None) -> dict:
+    known = installed(path) is not None
     return {
-        "filename": path.rsplit("/", 1)[-1],
-        "abs_path": path,
-        "function": tb.tb_frame.f_code.co_name if known else OTHER,
-        "lineno": tb.tb_lineno if known else 0,
-        "in_app": _is_ours(path),
+        "filename": path.rsplit("/", 1)[-1] if known else OTHER,
+        "abs_path": path if known else OTHER,
+        "function": function if function in function_names(path) else OTHER,
+        "lineno": line if known and type(line) is int and 0 <= line < 10**6 else 0,
+        "in_app": known and is_ours(path),
         "platform": "python",
     }
 
@@ -213,7 +148,9 @@ def exception_list(exc: BaseException, handled: bool) -> list[dict]:
     for item in exception_chain(exc):
         frames, tb = [], item.__traceback__
         while tb is not None:
-            frames.append(_frame(tb))
+            code = tb.tb_frame.f_code
+            path = code_path(code.co_filename)
+            frames.append(_frame(path, code.co_name, tb.tb_lineno))
             tb = tb.tb_next
         items.append(
             {
@@ -226,7 +163,7 @@ def exception_list(exc: BaseException, handled: bool) -> list[dict]:
     return items
 
 
-# ── 4. Logs ──────────────────────────────────────────────────────────────────
+# ── 3. Logs ──────────────────────────────────────────────────────────────────
 
 LOG_RECORD = re.compile(
     r"(?P<time>\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:,\d{3})?(?:[+-]\d{4})?) "
@@ -238,7 +175,10 @@ LOG_RECORD = re.compile(
 @lru_cache(maxsize=1)
 def _our_files() -> frozenset[str]:
     return frozenset(
-        path.name for root in _our_roots().values() for path in root.rglob("*.py")
+        path.with_suffix(".py").name
+        for root in our_roots().values()
+        for path in root.rglob("*.py*")
+        if path.suffix in {".py", ".pyc"} and path.parent.name != "__pycache__"
     )
 
 
@@ -246,13 +186,14 @@ def _our_files() -> frozenset[str]:
 def _logger_name(name: str) -> str:
     """A module that exists in our packages, or the first part of a listed library."""
     parts = name.split(".")
-    root = _our_roots().get(parts[0])
+    root = our_roots().get(parts[0])
     if root is None:
         return parts[0] if parts[0] in LIBRARY_LOGGERS else OTHER
     known, path = [parts[0]], root
     for part in parts[1:]:
         path = path / part
-        if not path.is_dir() and not path.with_suffix(".py").is_file():
+        files = (path.with_suffix(suffix) for suffix in (".py", ".pyc"))
+        if not path.is_dir() and not any(file.is_file() for file in files):
             break
         known.append(part)
     return ".".join(known)
@@ -285,7 +226,7 @@ def read_log_outline(path: Path, max_bytes: int) -> str:
     return log_outline(read_log_tail(path) or "", max_bytes=max_bytes)
 
 
-# ── 5. Command, system and checks ────────────────────────────────────────────
+# ── 4. Command, system and checks ────────────────────────────────────────────
 
 
 def command_name(args: list[str]) -> str:
@@ -354,7 +295,7 @@ def failed_checks(exc: BaseException) -> list[str]:
     return []
 
 
-# ── 6. The last gate ─────────────────────────────────────────────────────────
+# ── 5. The last gate ─────────────────────────────────────────────────────────
 
 
 def _number(value) -> bool:
@@ -370,18 +311,32 @@ def _command(value) -> bool:
 
 
 def _exceptions(items) -> bool:
-    """Shape check of ``exception_list``: every text in it is one of its fixed texts."""
+    """Every item is one ``exception_list`` can build: each name is looked up again."""
     texts = {MESSAGE_KEPT, *HOOK_MESSAGES, *(text for _, text in FIXED_MESSAGES)}
     return all(
         set(item) == {"type", "value", "mechanism", "stacktrace"}
         and item["value"] in texts
-        and re.fullmatch(r"\w+", item["type"])
+        and is_class_name(item["type"])
+        and set(item["mechanism"]) == {"handled", "synthetic"}
+        and all(type(value) is bool for value in item["mechanism"].values())
+        and set(item["stacktrace"]) == {"type", "frames"}
+        and item["stacktrace"]["type"] == "raw"
         and all(
-            not os.path.isabs(frame["abs_path"])
-            and frame["filename"] == frame["abs_path"].rsplit("/", 1)[-1]
+            frame == _frame(frame["abs_path"], frame["function"], frame["lineno"])
             for frame in item["stacktrace"]["frames"]
         )
         for item in items
+    )
+
+
+def _is_step(value, exceptions) -> bool:
+    """A source, or a function of ours that the traceback of this report names."""
+    if value in SOURCES | {OTHER}:
+        return True
+    return _exceptions(exceptions) and any(
+        frame["in_app"] and frame["function"] == value
+        for item in exceptions
+        for frame in item["stacktrace"]["frames"]
     )
 
 
@@ -404,7 +359,6 @@ _EXCEPTION = {
     "log_tail_cli": lambda value: value == log_outline(value),
     "log_tail_daemon": lambda value: value == log_outline(value),
     "$exception_list": _exceptions,
-    "diagnostic_step": _text(r"[\w<>-]+"),  # a function name of ours
     "doctor": lambda value: value == check_states(value),
     "failed_checks": lambda value: all(name in DOCTOR_CHECKS for name in value),
 }
@@ -432,6 +386,10 @@ def outgoing(event: str, properties: dict) -> dict:
     if event not in EVENTS:
         raise ValueError("No send rule for this event")
     rules = {**_COMMON, **EVENTS[event]}
+    if event == "$exception":
+        rules["diagnostic_step"] = lambda value: _is_step(
+            value, properties["$exception_list"]
+        )
     kept = {}
     for name, value in properties.items():
         try:

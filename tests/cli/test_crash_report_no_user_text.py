@@ -333,7 +333,6 @@ def _assert_off(sent, data_dir):
         reporter.send_support_report({"doctor": "x"}).status,
     ]
     assert statuses == ["disabled"] * 3
-    assert [path.name for path in root.glob("*.json")] == ["waiting.json"]
     assert reporter.flush_outbox() == set()
     assert sent == [] and not [*root.glob("*.json"), *root.glob("*.sending")]
     assert not (data_dir / ".install-id").exists()

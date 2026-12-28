@@ -4,15 +4,20 @@ Remote mode POSTs directly to the hosted /memory/launch/event route. Local
 mode POSTs to the daemon, which appends to ``launch_events.jsonl`` in the data
 dir (local data stays local). An absent daemon is logged at DEBUG, unexpected
 failures at WARNING. Observability must never break a CLI command.
+
+An event carries only the fields in EVENT_FIELDS, each a number or a fixed word, in
+every mode. A repository or folder name is not among them
+(BUG-LITE-CRASH-REPORT-CARRIES-USER-TEXT-1).
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import os
 import threading
 import time
-from typing import Any, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +35,58 @@ VALID_EVENT_TYPES = frozenset(
         "decision.create",
     }
 )
+
+
+def _flag(value: Any) -> bool:
+    return type(value) is bool
+
+
+def _number(value: Any) -> bool:
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def _word(*allowed: str) -> Callable[[Any], bool]:
+    return lambda value: isinstance(value, str) and value in allowed
+
+
+def _words(*allowed: str) -> Callable[[Any], bool]:
+    word = _word(*allowed)
+    return lambda value: isinstance(value, (list, tuple)) and all(map(word, value))
+
+
+# Event -> field -> the values it may have. An event that is not here sends no field.
+EVENT_FIELDS: dict[str, dict[str, Callable[[Any], bool]]] = {
+    "setup.complete": {
+        "mode": _word("local", "remote"),
+        "warming": _flag,
+        "resumed": _flag,
+    },
+    "mcp.install": {
+        "client": _word("claude-code", "cursor", "codex"),
+        "dry_run": _flag,
+    },
+    "index.start": {"languages": _words("python", "typescript", "all")},
+    "index.complete": {
+        "files": _number,
+        "entities": _number,
+        "edges": _number,
+        "elapsed_s": _number,
+    },
+}
+
+
+def event_fields(event_type: str, props: Any) -> dict[str, Any]:
+    """The part of ``props`` this event may carry."""
+    given = props if isinstance(props, Mapping) else {}
+    rules = EVENT_FIELDS.get(event_type, {})
+    kept = {k: v for k, v in given.items() if k in rules and rules[k](v)}
+    if len(kept) < len(given):
+        # Field names can come from any local caller, so only their number is logged.
+        log.warning(
+            "launch_metrics: %d field(s) left out, no rule allows them",
+            len(given) - len(kept),
+        )
+    return kept
 
 
 def _daemon_url() -> Optional[str]:
@@ -54,7 +111,7 @@ def emit(event_type: str, props: Optional[Mapping[str, Any]] = None) -> bool:
         log.debug("launch_metrics: no-op under pytest event=%s", event_type)
         return False
     if event_type not in VALID_EVENT_TYPES:
-        log.warning("launch_metrics: rejected unknown event_type=%s", event_type)
+        log.warning("launch_metrics: rejected unknown event_type")
         return False
 
     try:
@@ -62,7 +119,7 @@ def emit(event_type: str, props: Optional[Mapping[str, Any]] = None) -> bool:
     except Exception:
         return False
 
-    payload = {"event_type": event_type, "props": dict(props or {})}
+    payload = {"event_type": event_type, "props": event_fields(event_type, props)}
     started = time.monotonic()
     result: list[bool] = []
     target = ["daemon"]
