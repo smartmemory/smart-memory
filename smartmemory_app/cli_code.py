@@ -145,7 +145,7 @@ def code_index_cmd(
     try:
         from smartmemory_app.launch_metrics import emit as _lm_emit
 
-        _lm_emit("index.start", {"repo": repo_id, "languages": lang_list or ["all"]})
+        _lm_emit("index.start", {"languages": lang_list or ["all"]})
     except Exception:
         pass
 
@@ -199,7 +199,6 @@ def code_index_cmd(
         _lm_emit(
             "index.complete",
             {
-                "repo": repo_id,
                 "files": result.files_parsed,
                 "entities": result.entities_created,
                 "edges": result.edges_created,

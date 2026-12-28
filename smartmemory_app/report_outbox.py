@@ -24,6 +24,7 @@ MAX_CORRUPT = 10
 # Per install per UTC day, counted inside the overall 20/day cap.
 MANUAL_DAILY_CAP = 5
 DAILY_CAP = 20
+KEPT_WHEN_OFF = frozenset({".queue.lock", ".reservations", ".delivered"})
 # At least twice the report transport's 5-second timeout, with contention headroom.
 CLAIM_LEASE_SECONDS = 60
 # Lock wait when an interrupted or exiting sender puts its claim back in the queue.
@@ -250,13 +251,23 @@ def _pending(root: Path) -> list[Path]:
     return pending
 
 
+def _clear(root: Path) -> None:
+    """Called under the queue lock. Only hashes, counts and times stay (KEPT_WHEN_OFF)."""
+    for path in list(root.iterdir()):
+        if path.name in KEPT_WHEN_OFF or path.is_dir():
+            continue
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("Unsent report not deleted (%s)", type(exc).__name__)
+
+
 def discard(root: Path) -> None:
-    """Reports are off: delete what waits, send nothing."""
+    """Reports are off: delete every report file, whatever its name. Send nothing."""
     if not root.exists():
         return
     with FileLock(str(root / ".queue.lock"), timeout=0.1):
-        for path in [*root.glob("*.json"), *root.glob("*.sending")]:
-            path.unlink(missing_ok=True)
+        _clear(root)
 
 
 def enqueue(
@@ -341,8 +352,7 @@ def flush(post, allowed, root: Path | None = None) -> set[str]:
     delivered = set()
     with FileLock(str(root / ".queue.lock"), timeout=0.1):
         if not allowed():
-            for path in [*root.glob("*.json"), *root.glob("*.sending")]:
-                path.unlink(missing_ok=True)
+            _clear(root)
             return set()
         files = _pending(root)
     for path in files:
@@ -352,8 +362,8 @@ def flush(post, allowed, root: Path | None = None) -> set[str]:
                 if not path.exists():
                     continue  # Another sender claimed or retention removed it.
                 if not allowed():
-                    path.unlink(missing_ok=True)
-                    continue
+                    _clear(root)
+                    break
                 envelope = _envelope(path)
                 if envelope is None:
                     continue

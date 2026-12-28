@@ -1294,18 +1294,23 @@ def ask_endpoint(body: AskRequest) -> dict:
 # service (authenticated) so hosted-funnel aggregation sees CLI events; local
 # mode appends to a JSONL file in the data dir (local data stays local). A
 # failed forward falls back to the local JSONL — never discarded. Best-effort.
+# Only the fields of launch_metrics.EVENT_FIELDS are kept, in both modes.
 @api.post("/launch/event")
 def ingest_launch_event(body: dict) -> dict:
     import json as _json
     import time as _time
     import uuid as _uuid
 
+    from smartmemory_app.launch_metrics import VALID_EVENT_TYPES, event_fields
+
     event_type = body.get("event_type")
-    if not event_type:
+    if not event_type or not isinstance(event_type, str):
         from fastapi import HTTPException
 
         raise HTTPException(status_code=400, detail="event_type required")
-    props = body.get("props") or {}
+    # Any local program can post here, so the fixed list applies again.
+    props = event_fields(event_type, body.get("props"))
+    known = event_type in VALID_EVENT_TYPES
 
     try:
         from smartmemory_app.config import get_api_key, load_config
@@ -1313,7 +1318,9 @@ def ingest_launch_event(body: dict) -> dict:
         cfg = load_config()
     except Exception:
         cfg = None
-    if cfg is not None and cfg.mode == "remote":
+    if cfg is not None and cfg.mode == "remote" and not known:
+        log.warning("launch_metrics: unknown event kept local, not forwarded")
+    elif cfg is not None and cfg.mode == "remote":
         api_key = ""
         try:
             api_key = get_api_key()

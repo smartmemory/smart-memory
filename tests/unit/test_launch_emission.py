@@ -236,14 +236,14 @@ class TestDaemonIngest:
 
         resp = client.post(
             "/launch/event",
-            json={"event_type": "mcp.install", "props": {"client": "claude"}},
+            json={"event_type": "mcp.install", "props": {"client": "claude-code"}},
         )
         assert resp.status_code == 200
         assert resp.json()["event_id"] == "svc-1"
         assert forwarded["url"] == "https://api.example.test/memory/launch/event"
         assert forwarded["json"] == {
             "event_type": "mcp.install",
-            "props": {"client": "claude"},
+            "props": {"client": "claude-code"},
         }
         assert forwarded["headers"]["Authorization"] == "Bearer test-key-123"
         # Forwarded events must NOT also be written locally.
@@ -269,13 +269,14 @@ class TestDaemonIngest:
 
         resp = client.post(
             "/launch/event",
-            json={"event_type": "index.complete", "props": {"repo": "r"}},
+            json={"event_type": "index.complete", "props": {"files": 3}},
         )
         # No-silent-degradation: the event still lands (locally), request succeeds.
         assert resp.status_code == 200
         lines = (tmp_path / "launch_events.jsonl").read_text().strip().splitlines()
         assert len(lines) == 1
         assert json.loads(lines[0])["event_type"] == "index.complete"
+        assert json.loads(lines[0])["props"] == {"files": 3}
 
 
 @pytest.mark.parametrize("event_type", sorted(launch_metrics.VALID_EVENT_TYPES))
@@ -302,6 +303,7 @@ def test_real_emitter_persists_event_through_daemon_mount(
     assert len(rows) == 1
     record = json.loads(rows[0])
     assert record["event_type"] == event_type
-    assert record["props"] == props
+    # Only setup.complete has these fields (launch_metrics.EVENT_FIELDS).
+    assert record["props"] == (props if event_type == "setup.complete" else {})
     assert record["event_id"]
     assert record["ts"] > 0
