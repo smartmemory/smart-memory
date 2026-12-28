@@ -229,6 +229,9 @@ def test_hook_consumer_exit_after_enqueue_recovers_marker(monkeypatch, tmp_path)
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
+    # The child must use this home too: an inherited data dir (the land runner sets one)
+    # wins over HOME, and its report then lands in the outbox of whoever runs the suite.
+    monkeypatch.delenv("SMARTMEMORY_DATA_DIR", raising=False)
     monkeypatch.setenv("SMARTMEMORY_CRASH_REPORTS", "1")
     markers = home / ".smartmemory"
     markers.mkdir(parents=True)
