@@ -76,7 +76,7 @@ def plist_env(monkeypatch, isolate):
     agents.mkdir(parents=True)
     monkeypatch.setattr(setup, "LAUNCH_AGENTS_DIR", agents)
     cfg = config.SmartMemoryConfig(data_dir=str(home / "data"))
-    monkeypatch.setattr(config, "load_config", lambda: cfg)
+    monkeypatch.setattr(config, "load_config", lambda apply_env=True: cfg)
     monkeypatch.setattr("platform.system", lambda: "Darwin")
     monkeypatch.setattr(
         daemon,

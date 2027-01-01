@@ -252,8 +252,9 @@ def ensure_daemon_port_free(on_log=None) -> int:
             FALLBACK_PORTS[-1],
         )
         return port
-    cfg.daemon_port = new
-    save_config(cfg)
+    stored = load_config(apply_env=False)  # never persist inherited env values
+    stored.daemon_port = new
+    save_config(stored)
     log.warning(
         "Daemon port %s was held by %s, so port %s is used instead",
         port,

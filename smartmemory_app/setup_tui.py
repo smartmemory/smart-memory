@@ -29,6 +29,7 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
+from smartmemory_app import crash_consent
 from smartmemory_app.setup import NO_LOCAL_MODEL_NOTE, SetupResult
 from smartmemory_app.setup_steps import (
     PlanStep,
@@ -77,6 +78,38 @@ def _detect_keys() -> str:
 
 
 # ── Screens ───────────────────────────────────────────────────────────────
+
+
+class CrashReportsScreen(Screen):
+    """Asked first: the answer is stored before setup does anything else."""
+
+    BINDINGS = [Binding("q", "quit", "Quit")]
+
+    def compose(self) -> ComposeResult:
+        yield Header()
+        with Center():
+            with Vertical(id="crash-box"):
+                yield Static("\n[bold]Crash reports[/bold]\n")
+                yield Static(escape(crash_consent.NOTICE) + "\n")
+                yield OptionList(
+                    Option("Keep crash reports on", id="on"),
+                    Option("Turn crash reports off", id="off"),
+                    id="crash-list",
+                )
+        yield Footer()
+
+    def on_mount(self) -> None:
+        # Enter keeps the stored answer. Nothing stored means on.
+        choices = self.query_one("#crash-list", OptionList)
+        choices.highlighted = 0 if crash_consent.stored_answer() else 1
+        choices.focus()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        crash_consent.record(event.option.id == "on")
+        self.app.switch_screen(WelcomeScreen())
+
+    def action_quit(self) -> None:
+        self.app.exit(None)
 
 
 class WelcomeScreen(Screen):
@@ -560,7 +593,7 @@ def _format_size(size_bytes: int) -> str:
 class SetupApp(App):
     TITLE = "SmartMemory Setup"
     CSS = """
-    #welcome-box, #llm-box, #model-box, #embed-box, #summary-box, #progress-box {
+    #welcome-box, #crash-box, #llm-box, #model-box, #embed-box, #summary-box, #progress-box {
         width: 60;
         max-width: 80;
         padding: 1 2;
@@ -595,7 +628,8 @@ class SetupApp(App):
         self._setup_error: str | None = None
 
     def on_mount(self) -> None:
-        self.push_screen(WelcomeScreen())
+        ask = crash_consent.should_ask()
+        self.push_screen(CrashReportsScreen() if ask else WelcomeScreen())
 
 
 # ── Entry point ───────────────────────────────────────────────────────────

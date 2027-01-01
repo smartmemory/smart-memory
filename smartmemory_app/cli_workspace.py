@@ -536,7 +536,9 @@ SESSION_CLIENT_KEY = "app:cli"
 
 def _switch_remote(cfg, ws_id: str) -> None:
     cfg.team_id = ws_id
-    save_config(cfg)
+    stored = load_config(apply_env=False)  # never persist inherited env values
+    stored.team_id = ws_id
+    save_config(stored)
     _warn_env_wins(ENV_TEAM, os.environ.get(ENV_TEAM), ws_id)
     _save_session_selection(cfg, ws_id)
 

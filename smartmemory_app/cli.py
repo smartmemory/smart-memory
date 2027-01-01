@@ -642,6 +642,10 @@ def cli() -> None:
         if command not in {"lifecycle", "doctor"}:
             from smartmemory_app.crash_reporter import flush_in_background
 
+            if command == "setup":
+                from smartmemory_app.crash_consent import hold_until_answered
+
+                hold_until_answered()
             flush_in_background()
             consume_in_background(marker_directory())
             if command not in {"doctor", "report"}:
@@ -3809,6 +3813,7 @@ def config_cmd(key: str | None, value: str | None) -> None:
         click.echo(f"  daemon_port       = {cfg.daemon_port}")
         click.echo(f"  coreference       = {cfg.coreference}")
         click.echo(f"  data_dir          = {cfg.data_dir}")
+        click.echo(f"  crash_reports     = {str(cfg.crash_reports).lower()}")
         click.echo(f"  api_url           = {cfg.api_url}")
         click.echo(f"  api_key_set       = {cfg.api_key_set}")
         click.echo(f"  team_id           = {cfg.team_id or '(none)'}")
@@ -3826,14 +3831,21 @@ def config_cmd(key: str | None, value: str | None) -> None:
         "mode": {"values": ["local", "remote"]},
     }
 
-    if key not in settable:
-        current = getattr(cfg, key, None)
-        if current is not None:
-            click.echo(f"{key} = {current}")
-        else:
-            click.echo(f"Unknown key: {key}")
-            click.echo(f"Settable keys: {', '.join(settable)}")
+    if key == "crash_reports":
+        from smartmemory_app.crash_consent import config_command
+
+        config_command(value)
         return
+
+    if key not in settable:
+        current = getattr(cfg, key, None) if key in cfg.__dataclass_fields__ else None
+        if value is None and current is not None:
+            click.echo(f"{key} = {current}")
+            return
+        problem = "Unknown key" if current is None else "Key cannot be set"
+        raise click.ClickException(
+            f"{problem}: {key}\nSettable keys: {', '.join([*settable, 'crash_reports'])}"
+        )
 
     if value is None:
         click.echo(f"{key} = {getattr(cfg, key)}")

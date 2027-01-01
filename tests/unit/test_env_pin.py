@@ -80,7 +80,7 @@ def test_apply_decisions(project, caplog, decision, stored, shell, expected):
                 }
             }
         }
-        env_pin._write_table(config_path(), raw)
+        env_pin.write_config_table(config_path(), raw)
     elif decision:
         env_pin.set_decision("SMARTMEMORY_MODE", decision, stored)
     environ = {} if shell is None else {"SMARTMEMORY_MODE": shell}
