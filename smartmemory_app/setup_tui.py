@@ -35,6 +35,11 @@ from smartmemory_app.setup import LITE_MISSING, NO_LOCAL_MODEL_NOTE, SetupResult
 from smartmemory_app.setup_questions import _discover_models, stored_mode
 from smartmemory_app.setup_run import stored_local_choices
 from smartmemory_app.setup_tui_crash import CrashReportsScreen
+from smartmemory_app.setup_tui_providers import (
+    EMBEDDING_PROVIDERS,
+    LLM_PROVIDERS,
+    provider_options,
+)
 from smartmemory_app.setup_steps import (
     PlanStep,
     estimate_phrase,
@@ -44,23 +49,6 @@ from smartmemory_app.setup_steps import (
 
 
 # ── Provider definitions ──────────────────────────────────────────────────
-
-LLM_PROVIDERS = [
-    ("groq", "Free tier, fast inference (recommended)"),
-    ("claude-agent", "Claude Agent SDK, OAuth (no API key)"),
-    ("openai", "OpenAI API"),
-    ("anthropic", "Anthropic API"),
-    ("gemini", "Google Gemini API"),
-    ("ollama", "Local, free (llama3.1, mistral)"),
-    ("lmstudio", "Local, OpenAI-compatible endpoint"),
-    ("none", "EntityRuler only (very limited)"),
-]
-
-EMBEDDING_PROVIDERS = [
-    ("local", "Built-in (no API key needed)"),
-    ("openai", "OpenAI embeddings (1536-dim)"),
-    ("ollama", "Local Ollama embeddings"),
-]
 
 from smartmemory_app.config import LLM_PROVIDER_KEY_ENV  # noqa: E402
 
@@ -136,18 +124,16 @@ class LLMScreen(Screen):
                     "SmartMemory uses an LLM to extract entities\n"
                     "and relationships from your text.\n"
                 )
-                options = [
-                    Option(f"{pid:<14s} {desc}", id=pid) for pid, desc in LLM_PROVIDERS
-                ]
+                self._ids, options = provider_options(
+                    LLM_PROVIDERS, self.app._result.llm_provider, 14
+                )
                 yield OptionList(*options, id="llm-list")
                 yield Static(f"\nKeys: {_detect_keys()}\n", id="key-badges")
         yield Footer()
 
     def on_mount(self) -> None:
-        ids = [pid for pid, _ in LLM_PROVIDERS]
-        if self.app._result.llm_provider in ids:
-            at = ids.index(self.app._result.llm_provider)
-            self.query_one("#llm-list", OptionList).highlighted = at
+        at = self._ids.index(self.app._result.llm_provider)
+        self.query_one("#llm-list", OptionList).highlighted = at
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         provider = str(event.option.id)
@@ -251,22 +237,19 @@ class EmbeddingScreen(Screen):
                     yield Static(
                         "[green]OPENAI_API_KEY detected[/green], defaulting to openai\n"
                     )
-                options = [
-                    Option(f"{pid:<10s} {desc}", id=pid)
-                    for pid, desc in EMBEDDING_PROVIDERS
-                ]
+                stored = stored_local_choices().get("embedding_provider", "local")
+                self._ids, options = provider_options(EMBEDDING_PROVIDERS, stored, 10)
                 ol = OptionList(*options, id="embed-list")
                 yield ol
         yield Footer()
 
     def on_mount(self) -> None:
         # The stored provider, else openai when its key is detected.
-        ids = [pid for pid, _ in EMBEDDING_PROVIDERS]
         kept = stored_local_choices().get("embedding_provider")
         if kept is None and os.environ.get("OPENAI_API_KEY"):
             kept = "openai"
         ol = self.query_one("#embed-list", OptionList)
-        ol.highlighted = ids.index(kept) if kept in ids else 0
+        ol.highlighted = self._ids.index(kept) if kept in self._ids else 0
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         self.app._result.embedding_provider = str(event.option.id)

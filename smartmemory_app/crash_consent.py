@@ -89,6 +89,8 @@ def remove_config_keeping_no(path: Path) -> None:
     with config_store.config_lock(path):
         if not path.exists():
             return
+        if _readable() and config_store.answer_stored():
+            config_store.clear_answer_pending()  # it must not outlive the answer
         if stored_answer():
             path.unlink()
             click.echo(f"Removed config file: {path}")
@@ -98,15 +100,14 @@ def remove_config_keeping_no(path: Path) -> None:
     click.echo("Kept one setting there: crash reports stay off")
 
 
-def _answered() -> bool:
-    raw = read_config_table_strict(config.config_path())
-    return "crash_reports" in raw or "crash_reports" in raw.get("smartmemory", {})
-
-
 def start_asking() -> None:
     """A first setup is about to ask: no program sends a report until there is an answer."""
-    if first_setup() and _readable() and not _answered():
-        config_store.mark_answer_pending()
+    if not (first_setup() and _readable()):
+        return
+    # Under the writers' lock: nobody stores an answer between the look and the mark.
+    with config_store.config_lock(config.config_path()):
+        if not config_store.answer_stored():
+            config_store.mark_answer_pending()
 
 
 def status_line() -> str:

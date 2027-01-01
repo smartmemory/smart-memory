@@ -10,6 +10,8 @@
 - fix: reports queued before a first setup was answered are no longer sent by another program, also after the setup was broken off.
 - change: a setup that cannot ask (`--yes`, no terminal, CI) never waits. Piped answers are no longer read. It stops with a message naming what is missing, and does not use settings inherited from the shell that the project has not reviewed, with one line saying so.
 - fix: setup prints one crash report status line also when `SMARTMEMORY_CRASH_REPORTS` decides.
+- fix: the full-screen setup kept neither a stored LLM provider nor a stored embedding provider that is not on its list. It now shows it as the first, highlighted row, so Enter keeps provider, model and address.
+- fix: a setup stopped between storing the answer and removing its "question open" mark held that computer's crash reports back for good. A stored answer now wins over the mark, and the mark is made only when no answer is stored. A program that saves other settings while the question is open no longer writes the default as if it were an answer.
 - change: the install checks (`scripts/check_install.sh`, `check_published.sh`, `fresh_install_check.py`) store their local choices before setup.
 - test: `tests/cli/test_setup_crash_reports.py`, `tests/cli/test_setup_crash_reports_breaks.py`.
 

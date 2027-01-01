@@ -119,9 +119,12 @@ def prompt_api_key(api_url: str) -> str:
     )
 
 
-def _with(values: list[str], stored: str) -> list[str]:
-    """The choices, plus a stored value that is not one of them, so Enter keeps it."""
-    return values if stored in values else [*values, stored]
+def choices_with_stored(values: list[str], stored: str) -> list[str]:
+    """The choices of a setup question, in both forms of setup.
+
+    A stored value that is not one of them comes first, so Enter keeps it.
+    """
+    return values if stored in values else [stored, *values]
 
 
 def _ask_local_choices() -> dict:
@@ -163,7 +166,8 @@ def _ask_local_choices() -> dict:
         "LLM provider",
         default=now["llm_provider"],
         type=click.Choice(
-            _with(list(LLM_PROVIDER_TABLE), now["llm_provider"]), case_sensitive=False
+            choices_with_stored(list(LLM_PROVIDER_TABLE), now["llm_provider"]),
+            case_sensitive=False,
         ),
     ).lower()
 
@@ -236,7 +240,7 @@ def _ask_local_choices() -> dict:
     size = now["spacy_model"].removeprefix("en_core_web_")
     spacy_size = click.prompt(
         "Which size?",
-        type=click.Choice(_with(sizes, size), case_sensitive=False),
+        type=click.Choice(choices_with_stored(sizes, size), case_sensitive=False),
         default=size,
     )
     if spacy_size == size:

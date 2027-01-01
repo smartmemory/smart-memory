@@ -40,7 +40,11 @@ class CrashReportsScreen(Screen):
         choices = self.query_one("#crash-list", OptionList)
         choices.highlighted = 0 if crash_consent.stored_answer() else 1
         choices.focus()
-        crash_consent.start_asking()
+        try:
+            crash_consent.start_asking()
+        except crash_consent.NOT_SAVED as exc:
+            self.app._setup_error = f"Setup cannot ask about crash reports: {exc}"
+            self.app.exit(None)
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         try:
