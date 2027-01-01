@@ -54,7 +54,7 @@ def isolate(monkeypatch, tmp_path):
         if name.startswith(("SMARTMEMORY_", "EXTRACTOR_")) or name in _ENV_NAMES:
             monkeypatch.delenv(name, raising=False)
     # A code path under test may put a typed key into the environment: known to monkeypatch, it is taken out again.
-    for name in ("GROQ_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+    for name in _ENV_NAMES:
         monkeypatch.setenv(name, "")
         monkeypatch.delenv(name)
     home = tmp_path / "home"
