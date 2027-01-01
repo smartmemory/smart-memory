@@ -44,6 +44,10 @@ HELD_LINE = (
     "Anonymous crash reports wait for your answer and none are sent until then. "
     "Answer with: sm config crash_reports true (or false)"
 )
+SWITCHED_OFF_LINE = (
+    "Anonymous crash reports stay off: they were turned off while this question "
+    "was open. Turn them on with: sm config crash_reports true"
+)
 # What saving an answer can raise: a busy or broken config file, or the disk.
 NOT_SAVED = (click.ClickException, OSError)
 
@@ -126,9 +130,37 @@ def report_environment() -> None:
         click.echo(status_line())
 
 
-def record(on: bool) -> None:
-    """Keep the answer, then let the reporter act on it."""
-    save_answer(on)
+def record(on: bool, *, shown: bool | None = None) -> bool:
+    """Keep the answer, then let the reporter act on it. Returns what was stored.
+
+    ``shown`` is the answer a question offered. An on that was offered does not
+    undo an off stored while the question was open.
+    """
+    with config_store.config_lock(config.config_path()):
+        if on and shown and not stored_answer():
+            on = False
+        save_answer(on)
+    _act_on(on)
+    return on
+
+
+def _keep_answer(*, yes: bool) -> bool | None:
+    """A run that cannot ask. A stored answer is not written again.
+
+    None stored: the default is stored. Returns None while the question is open
+    and this run may not answer it.
+    """
+    with config_store.config_lock(config.config_path()):
+        if not yes and config_store.answer_pending():
+            return None
+        on = stored_answer()
+        if not config_store.answer_stored():
+            save_answer(on)
+    _act_on(on)
+    return on
+
+
+def _act_on(on: bool) -> None:
     crash_reporter.release_sending()
     if not on:
         crash_reporter.flush_outbox()  # off clears what waits, now
@@ -148,16 +180,15 @@ def ask(*, yes: bool) -> None:
         return
     if not console.can_ask(yes=yes):
         # Somebody was asked and gave no answer: only --yes or a person may answer.
-        if not yes and config_store.answer_pending():
-            click.echo(HELD_LINE)
-            return
-        on = stored_answer()
-        record(on)
-        click.echo(ON_LINE if on else OFF_LINE)
+        on = _keep_answer(yes=yes)
+        click.echo(HELD_LINE if on is None else ON_LINE if on else OFF_LINE)
         return
     click.echo(NOTICE)
     start_asking()
-    record(click.confirm(QUESTION, default=stored_answer()))
+    shown = stored_answer()
+    answer = click.confirm(QUESTION, default=shown)
+    if record(answer, shown=shown) != answer:
+        click.echo(SWITCHED_OFF_LINE)
     click.echo("")
 
 

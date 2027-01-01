@@ -1,3 +1,8 @@
+## Unreleased - Setup does not write an old crash report answer back (BUG-LITE-SETUP-CONSENT-RACE-1)
+
+- fix: switching crash reports off in another terminal while setup ran could be undone, because setup wrote back the "on" it had read earlier. A setup that cannot ask now reads under the writers' lock and does not write a stored answer again. In both question forms, accepting an offered "on" no longer undoes an off stored while the question was open: reports stay off and setup says so.
+- test: `tests/cli/test_setup_crash_consent_race.py`.
+
 ## Unreleased - Setup asks about crash reports and keeps the answer (BUG-LITE-SETUP-TURNS-CRASH-REPORTS-BACK-ON-1)
 
 - change: `smartmemory setup` asks whether anonymous crash reports stay on, in the full-screen setup and in the text questions. Reports are still on by default and Enter keeps them on. A first setup sends nothing before the answer is stored. A run that cannot ask keeps the stored answer and prints one line saying how to turn reports off.
