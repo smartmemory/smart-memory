@@ -1,3 +1,11 @@
+## Unreleased - Setup asks about crash reports and keeps the answer (BUG-LITE-SETUP-TURNS-CRASH-REPORTS-BACK-ON-1)
+
+- change: `smartmemory setup` asks whether anonymous crash reports stay on, in the full-screen setup and in the text questions. Reports are still on by default and Enter keeps them on. A first setup sends nothing before the answer is stored. A run that cannot ask keeps the stored answer and prints one line saying how to turn reports off.
+- fix: running setup again turned crash reports back on after you had turned them off. Hosted login, `smartmemory uninstall` followed by a new install, a daemon port move and a remote workspace switch could also lose the answer or write environment values into the config file.
+- fix: `sm config crash_reports false` printed `True` and changed nothing. It now stores the answer and says what is set. `sm config` with an unknown key, or a value for a key that cannot be set, now fails with an error.
+- fix: `setup --yes` keeps the local choices already stored in the config file.
+- test: `tests/cli/test_setup_crash_reports.py`.
+
 ## Unreleased - Crash reports carry no user text, and off means off (BUG-LITE-CRASH-REPORT-CARRIES-USER-TEXT-1)
 
 - security: automatic crash reports carried log lines and error messages through a word filter, so a search query or the start of a note could go out. A report is now built from a fixed list of fields: versions, operating system, command and option names, error class names, stack frames, and time, level, logger, file and line of recent log lines. Message texts stay on the machine, except our own fixed sentences with empty placeholders.

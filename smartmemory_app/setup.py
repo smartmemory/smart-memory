@@ -31,6 +31,7 @@ from xml.sax.saxutils import escape
 import click
 
 from smartmemory_app import console as _console
+from smartmemory_app import crash_consent, crash_reporter
 from smartmemory_app.keyring_guard import keyring_disabled, set_secret
 from smartmemory_app.install_check import (
     PROXY_ENV_VARS,
@@ -368,19 +369,11 @@ def setup(
     if not installation.socks_support_ok:
         click.echo(f"Warning: {SOCKS_PROXY_ERROR}", err=True)
 
-    from smartmemory_app.config import config_path
-
     # DIST-UPDATE-HINT-1: whether this is a first install, read before any branch
     # writes a config. The TUI branch owns its own completion screen, so the
     # first-run line is echoed here for it; the click branch echoes its own.
-    first_run = not config_path().exists()
-    if first_run:
-        from smartmemory_app.crash_reporter import enabled
-
-        if enabled():
-            click.echo(
-                "Automatic anonymous crash reports are on. Disable: SMARTMEMORY_CRASH_REPORTS=0"
-            )
+    first_run = crash_consent.first_setup()
+    crash_consent.hold_until_answered()
     from smartmemory_app import setup_state
     from smartmemory_app.setup_run import SetupRun
 
@@ -389,6 +382,8 @@ def setup(
     else:
         saved = SetupRun.resumable(mode=mode)
         if saved is not None:
+            if not first_run:
+                crash_reporter.release_sending()  # the stored answer stands
             _resume_setup(saved, api_key=api_key, yes=yes)
             if for_tool:
                 _setup_tool_config(for_tool)
@@ -414,6 +409,7 @@ def setup(
     # Branch 1: Flags provided — use click flow directly
     # _setup_click() already handles daemon start for local mode internally
     if mode is not None:
+        crash_consent.ask(yes=yes)
         _setup_click(mode, api_key, api_url, **({"yes": True} if yes else {}))
         if for_tool:
             _setup_tool_config(for_tool)
@@ -428,6 +424,7 @@ def setup(
             if result is None:
                 click.echo("Setup cancelled.")
                 return
+            crash_reporter.release_sending()  # the first screen stored the answer
             if result.mode == LITE_MISSING:
                 require_lite()
             if result.mode == "remote":
@@ -468,6 +465,7 @@ def setup(
             )
 
     # Branch 3: Click fallback
+    crash_consent.ask(yes=yes)
     _setup_click(None, api_key, api_url)
     if for_tool:
         _setup_tool_config(for_tool)
@@ -924,15 +922,16 @@ def _setup_local(tracker=None, *, yes: bool = False) -> bool:
     Local mode needs the Lite extra (`pip install "smartmemory[lite]"`,
     PKG-LITE-AS-EXTRA-1); callers check it with ``require_lite`` before this runs.
     """
-    from smartmemory_app.config import config_path
     from smartmemory_app.daemon import is_running
-    from smartmemory_app.setup_run import SetupRun
+    from smartmemory_app.setup_run import SetupRun, stored_local_choices
     from smartmemory_app.setup_steps import StepTracker
 
-    # DIST-UPDATE-HINT-1: read before save_config writes one.
-    was_first_run = not config_path().exists()
+    # DIST-UPDATE-HINT-1: read before the config step writes the mode.
+    was_first_run = crash_consent.first_setup()
 
-    choices = dict(LOCAL_DEFAULTS) if yes else _ask_local_choices()
+    choices = (
+        {**LOCAL_DEFAULTS, **stored_local_choices()} if yes else _ask_local_choices()
+    )
     choices["restart"] = is_running(require_healthy=False)
     run = SetupRun.fresh(choices, tracker=tracker or StepTracker())
     click.echo("")
@@ -1095,7 +1094,7 @@ def _remote_login(api_key: str | None, api_url: str | None = None) -> str:
     Returns the account's default team id.
     """
     import httpx
-    from smartmemory_app.config import SmartMemoryConfig, save_config, set_api_key
+    from smartmemory_app.config import load_config, save_config, set_api_key
 
     api_url = _remote_api_url(api_url)
     api_key = api_key or os.environ.get("SMARTMEMORY_API_KEY")
@@ -1125,9 +1124,9 @@ def _remote_login(api_key: str | None, api_url: str | None = None) -> str:
         ) from e
 
     set_api_key(api_key)  # persist to OS keychain (warns if unavailable, never raises)
-    cfg = SmartMemoryConfig(
-        mode="remote", api_url=api_url, api_key_set=True, team_id=team_id
-    )
+    cfg = load_config(apply_env=False)  # keep what login does not set
+    cfg.mode, cfg.api_url = "remote", api_url
+    cfg.api_key_set, cfg.team_id = True, team_id
     save_config(cfg)
     # HOOK-WRITE-QUEUE-1: no daemon in remote mode, so the write hooks start the
     # remote drainer (`smartmemory lifecycle drain-hooks`) for their queued jobs.
@@ -1904,8 +1903,12 @@ def _remove_config_file() -> None:
 
     path = config_path()
     if path.exists():
+        keep_off = not crash_consent.stored_answer()
         path.unlink()
         click.echo(f"Removed config file: {path}")
+        if keep_off:  # a later install must not turn crash reports back on
+            crash_consent.save_answer(False)
+            click.echo(f"Kept one setting there: crash reports stay off ({path})")
 
 
 def _remove_data_dirs(dirs: list[Path]) -> None:

@@ -74,17 +74,43 @@ def plan_for(choices: dict) -> list[PlanStep]:
 
 
 def _cfg_from(choices: dict):
-    from smartmemory_app.config import SmartMemoryConfig
+    """The stored config with this run's answers on top. What setup did not ask stays."""
+    from smartmemory_app.config import LOCAL_MODEL_PROVIDERS, load_config
 
-    return SmartMemoryConfig(
-        mode="local",
-        coreference=bool(choices.get("coreference", False)),
-        llm_provider=choices.get("llm_provider", "none"),
-        llm_model=choices.get("llm_model", ""),
-        embedding_provider=choices.get("embedding_provider", "local"),
-        spacy_model=choices.get("spacy_model", "en_core_web_sm"),
-        data_dir=choices.get("data_dir", "~/.smartmemory"),
+    cfg = load_config(apply_env=False)
+    provider = choices.get("llm_provider", "none")
+    same_provider = cfg.llm_provider == provider
+    # Only a local provider is asked for its model. Model and endpoint belong to it.
+    model = choices.get("llm_model", "")
+    if provider not in LOCAL_MODEL_PROVIDERS and same_provider:
+        model = model or cfg.llm_model
+    if not same_provider:
+        cfg.llm_base_url = ""
+    cfg.mode = "local"
+    cfg.llm_provider, cfg.llm_model = provider, model
+    cfg.coreference = bool(choices.get("coreference", False))
+    cfg.embedding_provider = choices.get("embedding_provider", "local")
+    cfg.spacy_model = choices.get("spacy_model", "en_core_web_sm")
+    cfg.data_dir = choices.get("data_dir", "~/.smartmemory")
+    return cfg
+
+
+def stored_local_choices() -> dict:
+    """What an earlier local setup stored, so --yes does not replace it with defaults."""
+    from smartmemory_app.config import load_config
+
+    cfg = load_config(apply_env=False)
+    if cfg.mode != "local":
+        return {}
+    names = (
+        "coreference",
+        "llm_provider",
+        "llm_model",
+        "embedding_provider",
+        "spacy_model",
+        "data_dir",
     )
+    return {name: getattr(cfg, name) for name in names}
 
 
 class SetupRun:

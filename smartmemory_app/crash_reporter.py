@@ -20,6 +20,17 @@ from smartmemory_app.report_privacy import private_value
 PUBLIC_PROJECT_KEY = "phc_eGs3l5JzZLqjSKOGVRrRChCJX90umc0mU5Ju2WxuBSs"  # PostHog project "SmartMemory" (277617)
 DEFAULT_HOST = "https://us.i.posthog.com"
 log = logging.getLogger(__name__)
+_held = False  # a first setup queues reports until the crash report answer is stored
+
+
+def hold_sending() -> None:
+    global _held
+    _held = True
+
+
+def release_sending() -> None:
+    global _held
+    _held = False
 
 
 @dataclass(frozen=True)
@@ -48,6 +59,8 @@ def flush_outbox(data_dir: Path | None = None) -> set[str]:
             # A test run is not the user's choice, so it leaves a real outbox alone.
             for root in [] if under_test() else roots:
                 report_outbox.discard(root)
+            return delivered
+        if _held:
             return delivered
         for root in roots:
             delivered |= report_outbox.flush(_post, enabled, root)

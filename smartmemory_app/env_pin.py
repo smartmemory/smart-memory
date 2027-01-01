@@ -163,7 +163,7 @@ def ensure_applied() -> None:
 # ── Store ─────────────────────────────────────────────────────────────────────
 
 
-def _write_table(path: Path, raw: dict) -> None:
+def write_config_table(path: Path, raw: dict) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".config-", suffix=".toml")
     try:
@@ -199,7 +199,7 @@ def set_decision(
         overrides.pop(name, None)
     if not overrides:
         del entry["env_override"]
-    _write_table(path, raw)
+    write_config_table(path, raw)
 
 
 def clear_decisions(
@@ -225,7 +225,7 @@ def clear_decisions(
         del raw["projects"][key]
         if not raw["projects"]:
             del raw["projects"]
-    _write_table(path, raw)
+    write_config_table(path, raw)
     return removed
 
 
@@ -236,6 +236,10 @@ def carry_over_tables(path: Path, data: dict) -> None:
     save_config() never replaces it with defaults.
     """
     for key, value in read_config_table_strict(path).items():
+        # A top-level crash_reports line is already in cfg: carried over it would
+        # overrule a later "true".
+        if key == "crash_reports":
+            continue
         if key not in _MANAGED_TABLES and key not in data:
             data[key] = value
 
