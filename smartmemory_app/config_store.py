@@ -14,7 +14,10 @@ from pathlib import Path
 import click
 from filelock import FileLock, Timeout
 
-from smartmemory_app.env_sources import read_config_table_strict
+from smartmemory_app.env_sources import (
+    ConfigUnreadableError,
+    read_config_table_strict,
+)
 
 log = logging.getLogger(__name__)
 LOCK_SECONDS = 5
@@ -94,9 +97,13 @@ def write_config(cfg, path: Path) -> None:
                 for a in answers
             )
         data = _tables(cfg, reports)
+        # Writing the default while the question is open would look like an answer.
+        unanswered = not answers and reports and answer_pending()
         if cfg.mode is None and reports and cfg.hook_sync and not cfg.contact_email:
             if not answers:
                 del data["smartmemory"]
+        if unanswered:
+            data.get("smartmemory", {}).pop("crash_reports", None)
         # CLI-ENV-DETECT-1: keep tables other writers own (per-project env decisions).
         carry_over_tables(target, data)
         write_config_table(target, data)
@@ -137,11 +144,22 @@ def _pending_path() -> Path:
     return config_path().parent / PENDING_NAME
 
 
+def answer_stored() -> bool:
+    """True when the config file holds a crash report answer. Raises if unreadable."""
+    from smartmemory_app.config import config_path
+
+    raw = read_config_table_strict(config_path())
+    return "crash_reports" in raw or "crash_reports" in raw.get("smartmemory", {})
+
+
 def answer_pending() -> bool:
-    """True while the first crash report question has no answer. Unknown counts as yes."""
+    """True while the first crash report question has no answer. Unknown counts as yes.
+
+    A stored answer wins over a mark that was left behind.
+    """
     try:
-        return _pending_path().exists()
-    except OSError as exc:
+        return _pending_path().exists() and not answer_stored()
+    except (OSError, ConfigUnreadableError) as exc:
         log.warning(
             "Crash reports are held: cannot tell whether the question was answered (%s)",
             type(exc).__name__,
@@ -156,4 +174,11 @@ def mark_answer_pending() -> None:
 
 
 def clear_answer_pending() -> None:
-    _pending_path().unlink(missing_ok=True)
+    """Remove the mark. Call it only when an answer is stored: that answer wins anyway."""
+    try:
+        _pending_path().unlink(missing_ok=True)
+    except OSError as exc:
+        log.warning(
+            "The answer is stored, but the mark of the open question stays (%s)",
+            type(exc).__name__,
+        )
