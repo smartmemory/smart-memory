@@ -53,6 +53,10 @@ def isolate(monkeypatch, tmp_path):
     for name in list(os.environ):
         if name.startswith(("SMARTMEMORY_", "EXTRACTOR_")) or name in _ENV_NAMES:
             monkeypatch.delenv(name, raising=False)
+    # A code path under test may put a typed key into the environment: known to monkeypatch, it is taken out again.
+    for name in _ENV_NAMES:
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -76,7 +80,7 @@ def plist_env(monkeypatch, isolate):
     agents.mkdir(parents=True)
     monkeypatch.setattr(setup, "LAUNCH_AGENTS_DIR", agents)
     cfg = config.SmartMemoryConfig(data_dir=str(home / "data"))
-    monkeypatch.setattr(config, "load_config", lambda: cfg)
+    monkeypatch.setattr(config, "load_config", lambda apply_env=True: cfg)
     monkeypatch.setattr("platform.system", lambda: "Darwin")
     monkeypatch.setattr(
         daemon,

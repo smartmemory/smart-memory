@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 
 from smartmemory_app.bug_report import debug_log_path, gather_environment
+from smartmemory_app.config_store import answer_pending
 from smartmemory_app.expected_exceptions import is_expected
 from smartmemory_app import report_schema
 from smartmemory_app.report_privacy import private_value
@@ -20,6 +21,17 @@ from smartmemory_app.report_privacy import private_value
 PUBLIC_PROJECT_KEY = "phc_eGs3l5JzZLqjSKOGVRrRChCJX90umc0mU5Ju2WxuBSs"  # PostHog project "SmartMemory" (277617)
 DEFAULT_HOST = "https://us.i.posthog.com"
 log = logging.getLogger(__name__)
+_held = False  # a first setup queues reports until the crash report answer is stored
+
+
+def hold_sending() -> None:
+    global _held
+    _held = True
+
+
+def release_sending() -> None:
+    global _held
+    _held = False
 
 
 @dataclass(frozen=True)
@@ -49,11 +61,18 @@ def flush_outbox(data_dir: Path | None = None) -> set[str]:
             for root in [] if under_test() else roots:
                 report_outbox.discard(root)
             return delivered
+        if _held or answer_pending():
+            return delivered
         for root in roots:
-            delivered |= report_outbox.flush(_post, enabled, root)
+            delivered |= report_outbox.flush(_post_unless_asked, enabled, root)
     except Exception as exc:
         log.warning("Report outbox unavailable (%s)", type(exc).__name__)
     return delivered
+
+
+def _post_unless_asked(payload: dict) -> bool:
+    """A setup in another terminal may have started to ask while this flush ran."""
+    return False if answer_pending() else _post(payload)
 
 
 def _disabled(data_dir: Path | None = None) -> ReportResult:

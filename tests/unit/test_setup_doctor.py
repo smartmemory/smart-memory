@@ -976,6 +976,14 @@ def test_doctor_json_and_exit_code(monkeypatch):
     assert "FAIL  Mode" in text.output and "fix: Unset SMARTMEMORY_MODE" in text.output
 
 
+@pytest.fixture
+def person_at_terminal(monkeypatch):
+    """These runs type their answers, which only a person at a terminal can do."""
+    monkeypatch.setattr("smartmemory_app.console.interactive_terminal", lambda: True)
+    monkeypatch.delenv("CI", raising=False)
+
+
+@pytest.mark.usefixtures("person_at_terminal")
 def test_setup_runs_doctor_and_stops_on_fail(monkeypatch):
     from smartmemory_app import setup as setup_mod
 
@@ -998,6 +1006,7 @@ def test_setup_runs_doctor_and_stops_on_fail(monkeypatch):
     assert CliRunner().invoke(setup_mod.setup, ["--mode", "local"]).exit_code == 0
 
 
+@pytest.mark.usefixtures("person_at_terminal")
 def test_cancelled_setup_skips_doctor(monkeypatch):
     from smartmemory_app import setup as setup_mod
 

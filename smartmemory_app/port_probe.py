@@ -231,7 +231,8 @@ def ensure_daemon_port_free(on_log=None) -> int:
     """
     import os
 
-    from smartmemory_app.config import load_config, save_config
+    from smartmemory_app.config import load_config
+    from smartmemory_app.config_store import change_config
 
     cfg = load_config()
     port = cfg.daemon_port
@@ -252,8 +253,7 @@ def ensure_daemon_port_free(on_log=None) -> int:
             FALLBACK_PORTS[-1],
         )
         return port
-    cfg.daemon_port = new
-    save_config(cfg)
+    change_config(daemon_port=new)
     log.warning(
         "Daemon port %s was held by %s, so port %s is used instead",
         port,

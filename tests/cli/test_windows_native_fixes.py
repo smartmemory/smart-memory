@@ -36,6 +36,14 @@ def test_remote_diagnostics_use_effective_lan_url(monkeypatch):
     assert any("192.168.1.4:9001" in row for row in rows)
 
 
+@pytest.fixture
+def person_at_terminal(monkeypatch):
+    """These runs type their answers, which only a person at a terminal can do."""
+    monkeypatch.setattr("smartmemory_app.console.interactive_terminal", lambda: True)
+    monkeypatch.delenv("CI", raising=False)
+
+
+@pytest.mark.usefixtures("person_at_terminal")
 @pytest.mark.parametrize("use_flag", [False, True])
 def test_remote_setup_validates_and_persists_custom_api(
     monkeypatch, tmp_path, use_flag

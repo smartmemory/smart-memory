@@ -77,6 +77,15 @@ def assert_provider_env_unchanged(before):
 
 
 @pytest.fixture(autouse=True)
+def release_held_reports():
+    """A test that leaves a first setup unfinished must not hold the reporter for the rest."""
+    yield
+    from smartmemory_app import crash_reporter
+
+    crash_reporter.release_sending()
+
+
+@pytest.fixture(autouse=True)
 def provider_env_leak_guard():
     """Fail the test that leaves a provider env var changed, then undo the change.
 

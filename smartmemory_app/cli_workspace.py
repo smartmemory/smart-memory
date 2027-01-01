@@ -29,7 +29,8 @@ from typing import Any, Optional
 import click
 
 from smartmemory_app import scope_header
-from smartmemory_app.config import load_config, save_config
+from smartmemory_app.config import load_config
+from smartmemory_app.config_store import change_config
 from smartmemory_app.scope_header import (
     ENV_TEAM,
     ENV_WORKSPACE,
@@ -546,7 +547,7 @@ SESSION_CLIENT_KEY = "app:cli"
 
 def _switch_remote(cfg, ws_id: str) -> None:
     cfg.team_id = ws_id
-    save_config(cfg)
+    change_config(team_id=ws_id)
     _warn_env_wins(ENV_TEAM, os.environ.get(ENV_TEAM), ws_id)
     _save_session_selection(cfg, ws_id)
 

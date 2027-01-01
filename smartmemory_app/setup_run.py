@@ -30,6 +30,7 @@ from typing import Callable, Optional
 import click
 
 from smartmemory_app import setup_state, setup_verify
+from smartmemory_app.config_store import config_lock
 from smartmemory_app.setup_state import (
     DONE,
     FAILED,
@@ -74,17 +75,54 @@ def plan_for(choices: dict) -> list[PlanStep]:
 
 
 def _cfg_from(choices: dict):
-    from smartmemory_app.config import SmartMemoryConfig
+    """The stored config with this run's answers on top. What setup did not ask stays."""
+    from smartmemory_app.config import LOCAL_MODEL_PROVIDERS, load_config
 
-    return SmartMemoryConfig(
-        mode="local",
-        coreference=bool(choices.get("coreference", False)),
-        llm_provider=choices.get("llm_provider", "none"),
-        llm_model=choices.get("llm_model", ""),
-        embedding_provider=choices.get("embedding_provider", "local"),
-        spacy_model=choices.get("spacy_model", "en_core_web_sm"),
-        data_dir=choices.get("data_dir", "~/.smartmemory"),
+    cfg = load_config(apply_env=False)
+    provider = choices.get("llm_provider", "none")
+    same_provider = cfg.llm_provider == provider
+    # Only a local provider is asked for its model. Model and endpoint belong to it.
+    model = choices.get("llm_model", "")
+    if provider not in LOCAL_MODEL_PROVIDERS and same_provider:
+        model = model or cfg.llm_model
+    if not same_provider:
+        cfg.llm_base_url = ""
+    cfg.mode = "local"
+    cfg.llm_provider, cfg.llm_model = provider, model
+    cfg.coreference = bool(choices.get("coreference", False))
+    cfg.embedding_provider = choices.get("embedding_provider", "local")
+    cfg.spacy_model = choices.get("spacy_model", "en_core_web_sm")
+    cfg.data_dir = choices.get("data_dir", "~/.smartmemory")
+    return cfg
+
+
+def stored_local_choices() -> dict:
+    """The local choices the config file holds: what setup shows and what Enter keeps.
+
+    Outside local mode, a [local] table that holds nothing but the built-in defaults
+    was written by another save (a hosted login), not chosen, so it counts as none.
+    """
+    from smartmemory_app.config import SmartMemoryConfig, config_path, load_config
+    from smartmemory_app.env_sources import read_config_table
+
+    cfg = load_config(apply_env=False)
+    written = read_config_table(config_path()).get("local", {})
+    default = SmartMemoryConfig()
+    names = (
+        "coreference",
+        "llm_provider",
+        "llm_model",
+        "embedding_provider",
+        "spacy_model",
+        "data_dir",
     )
+    chosen = any(
+        getattr(cfg, name) != getattr(default, name)
+        for name in (*names, "llm_base_url")
+    )
+    if cfg.mode != "local" and not chosen:
+        return {}
+    return {name: getattr(cfg, name) for name in names if name in written}
 
 
 class SetupRun:
@@ -202,9 +240,10 @@ class SetupRun:
 
         key, choices = step.key, self.state.choices
         if key == "config":
-            from smartmemory_app.config import save_config
+            from smartmemory_app.config import config_path, save_config
 
-            save_config(_cfg_from(choices))
+            with config_lock(config_path()):
+                save_config(_cfg_from(choices))
         elif key == "spacy":
             setup._ensure_spacy(choices.get("spacy_model", "en_core_web_sm"))
         elif key == "embedding":

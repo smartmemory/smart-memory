@@ -17,7 +17,11 @@ import click
 
 from smartmemory_app import cli_decide
 from smartmemory_app.add_options import AddCommand, SearchCommand
-from smartmemory_app.console import configure_console_encoding, read_utf8_stdin
+from smartmemory_app.console import (
+    KeepsSubcommandArgs,
+    configure_console_encoding,
+    read_utf8_stdin,
+)
 from smartmemory_app.daemon import (
     RESTART_TIMEOUT,
     START_TIMEOUT,
@@ -507,7 +511,7 @@ def _lifecycle_via_daemon(path: str, body: dict, timeout: float = 5.0):
         return None
 
 
-class _CLIGroup(click.Group):
+class _CLIGroup(KeepsSubcommandArgs, click.Group):
     """Capture command failures while preserving Click control flow."""
 
     def main(self, args=None, prog_name=None, **kwargs):
@@ -656,6 +660,10 @@ def cli() -> None:
         if command not in {"lifecycle", "doctor"}:
             from smartmemory_app.crash_reporter import flush_in_background
 
+            if command in ("setup", "init"):
+                from smartmemory_app.crash_consent import hold_until_answered
+
+                hold_until_answered()
             flush_in_background()
             consume_in_background(marker_directory())
             if command not in {"doctor", "report"}:
@@ -3645,11 +3653,9 @@ _READ_ZIP_FIRST = (
 
 
 def _remember_contact_email(email: str) -> None:
-    from smartmemory_app.config import load_config, save_config
+    from smartmemory_app.config_store import change_config
 
-    cfg = load_config(apply_env=False)
-    cfg.contact_email = email
-    save_config(cfg)
+    change_config(contact_email=email)
 
 
 @cli.command("report")
@@ -3882,7 +3888,9 @@ def config_cmd(key: str | None, value: str | None) -> None:
     smartmemory config llm_provider groq  Change a setting
     smartmemory config env              Review inherited SMARTMEMORY_* settings
     """
-    from smartmemory_app.config import load_config, save_config, config_path
+    from smartmemory_app.config import load_config, config_path
+    from smartmemory_app.cli_config import answered_here
+    from smartmemory_app.config_store import change_config
 
     if key == "env":  # `sm config env` is `sm env` (CLI-ENV-DETECT-1)
         click.get_current_context().invoke(_env_cmd)
@@ -3908,6 +3916,7 @@ def config_cmd(key: str | None, value: str | None) -> None:
         click.echo(f"  daemon_port       = {cfg.daemon_port}")
         click.echo(f"  coreference       = {cfg.coreference}")
         click.echo(f"  data_dir          = {cfg.data_dir}")
+        click.echo(f"  crash_reports     = {str(cfg.crash_reports).lower()}")
         click.echo(f"  api_url           = {cfg.api_url}")
         click.echo(f"  api_key_set       = {cfg.api_key_set}")
         click.echo(f"  team_id           = {cfg.team_id or '(none)'}")
@@ -3925,15 +3934,8 @@ def config_cmd(key: str | None, value: str | None) -> None:
         "mode": {"values": ["local", "remote"]},
     }
 
-    if key not in settable:
-        current = getattr(cfg, key, None)
-        if current is not None:
-            click.echo(f"{key} = {current}")
-        else:
-            click.echo(f"Unknown key: {key}")
-            click.echo(f"Settable keys: {', '.join(settable)}")
+    if answered_here(cfg, key, value, settable):
         return
-
     if value is None:
         click.echo(f"{key} = {getattr(cfg, key)}")
         allowed = settable[key]["values"]
@@ -3952,14 +3954,12 @@ def config_cmd(key: str | None, value: str | None) -> None:
     elif key == "daemon_port":
         coerced = int(value)
 
-    cfg = load_config(apply_env=False)  # never persist inherited env values
-    setattr(cfg, key, coerced)
+    changes = {key: coerced}
     if key == "llm_provider" and value == "none":
         # WRAPPER-2.0-LLM-PROVIDER-ROUTE-PORT-1 F1: none means no LLM, so a leftover model or
         # endpoint is cleared rather than left to look like a live route.
-        cfg.llm_model = ""
-        cfg.llm_base_url = ""
-    save_config(cfg)
+        changes.update(llm_model="", llm_base_url="")
+    change_config(**changes)
     click.echo(f"{key} = {value}")
 
 

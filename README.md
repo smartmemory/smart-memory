@@ -21,7 +21,7 @@ pip install smartmemory
 smartmemory setup
 ```
 
-That's it. Setup asks a couple of questions (arrow keys, sensible defaults), connects you to the hosted service with an API key from [www.smartmemory.ai](https://www.smartmemory.ai), and wires SmartMemory into Claude Code. Using Cursor instead? Run `smartmemory setup --for cursor`.
+That's it. Setup asks a couple of questions (arrow keys, sensible defaults, including whether anonymous [crash reports](#having-trouble) stay on), connects you to the hosted service with an API key from [www.smartmemory.ai](https://www.smartmemory.ai), and wires SmartMemory into Claude Code. Using Cursor instead? Run `smartmemory setup --for cursor`.
 
 Now try it:
 
@@ -250,6 +250,7 @@ smartmemory models                     # List available LLM models
 smartmemory config                     # View all settings
 smartmemory config llm_provider        # View one setting
 smartmemory config llm_provider groq   # Change a setting
+smartmemory config crash_reports false # Turn anonymous crash reports off
 smartmemory clear                      # Delete all memories and reset vectors
 ```
 
@@ -274,7 +275,7 @@ Keyless local semantic hop searches print a notice when the heuristic planner is
 
 ```bash
 smartmemory setup                      # Interactive first-run questionnaire
-smartmemory setup --mode local         # Skip questionnaire, set local mode
+smartmemory setup --mode local         # Set local mode (without a terminal, add --yes)
 smartmemory setup --mode remote --api-url https://your-service.example  # SMARTMEMORY_API_KEY in env
 smartmemory setup --for cursor         # Configure for Cursor instead of Claude Code
 smartmemory server                     # Start MCP server (called by MCP clients)
@@ -738,6 +739,21 @@ SMARTMEMORY_MODE=remote SMARTMEMORY_API_KEY=sk_... smartmemory server
 
 Env vars always override the config file, which is the correct path for Docker and CI. The setup TUI is automatically disabled in non-interactive environments.
 
+#### Setup without a terminal
+
+`smartmemory setup` never waits for an answer when it cannot ask one: with `--yes`, without a terminal, or with
+`CI` set. Answers piped into it are not read. It keeps what the config file holds, and stops with a message naming
+what is missing when that is not enough:
+
+```bash
+smartmemory setup --mode local --yes                    # stored choices, or the defaults
+smartmemory setup --mode remote --yes --api-key KEY
+```
+
+A `SMARTMEMORY_*` setting inherited from your shell that this project has not reviewed is not used by such a run,
+and setup says so in one line. To use one, run `sm env set NAME use` first. Run setup again with Enter all the way
+and every stored choice stays, including the data folder.
+
 <details>
 <summary><strong>Environment variables</strong></summary>
 
@@ -861,8 +877,25 @@ folder names, host names and keys are not part of a report. Two events without a
 of time (hook name, phase, durations, operating system) and a first-run tour step that failed (step and a
 fixed reason).
 
-Turn reports off with `SMARTMEMORY_CRASH_REPORTS=0` or `crash_reports = false` in the config file's
-`[smartmemory]` section. `0`, `false`, `no` and `off` all work, in any case. An empty or unknown value also turns them
+`smartmemory setup` asks whether to keep them on, in both the full-screen setup and the text questions. Enter keeps
+them on. Your answer is stored in the config file and a later setup or update keeps it. A first setup sends nothing
+before you answer. If you break it off at the question, or have not answered it yet, reports that were already
+waiting stay on your machine, also when you run another command. An answer releases them: run setup again or
+`sm config crash_reports true`. Without any setup, reports are on. A run that cannot ask (`--yes`, no terminal, CI)
+keeps the stored answer, or on when there is none. Setup then prints one line with what is in effect, also when
+`SMARTMEMORY_CRASH_REPORTS` decides. To change the answer later:
+
+```bash
+sm config crash_reports false          # turn crash reports off
+sm config crash_reports true           # turn them on again
+sm config crash_reports                # show the stored answer
+```
+
+If you turned reports off, `smartmemory uninstall` leaves a config file that holds only that setting, so a later
+install stays off.
+
+You can also turn reports off with `SMARTMEMORY_CRASH_REPORTS=0` or `crash_reports = false` in the config file's
+`[smartmemory]` section. While the variable is set, setup does not ask. `0`, `false`, `no` and `off` all work, in any case. An empty or unknown value also turns them
 off, and prints one warning on your machine. Either place is enough: the variable cannot turn on what the
 config file turned off. When reports are off nothing is queued. The next CLI or daemon start, or the next error, deletes
 the reports that were waiting, unsent, together with malformed and unfinished report files. Hashes, counts and

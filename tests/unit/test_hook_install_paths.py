@@ -125,6 +125,10 @@ def test_setup_repairs_hooks_and_copies_utf8_scripts(hook_home, monkeypatch):
     """Run the real click setup and filesystem installer in a temporary home."""
     from smartmemory_app.cli import cli
 
+    # The run types its answers, which only a person at a terminal can do.
+    monkeypatch.setattr("smartmemory_app.console.interactive_terminal", lambda: True)
+    monkeypatch.delenv("CI", raising=False)
+
     monkeypatch.setattr(setup.sys, "platform", "win32")
     setup.SETTINGS.parent.mkdir(parents=True)
     old = copy.deepcopy(setup._get_hook_registrations())

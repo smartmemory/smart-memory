@@ -75,6 +75,12 @@ arm_env() {  # arm, command...
         SMARTMEMORY_CRASH_REPORTS=0 "$@"
 }
 
+seed_local_config() {  # arm: stored local choices, so a setup that cannot ask (CI=1) has what it needs
+    # A version that still asks takes the piped answers instead.
+    arm_env "$1" sh -c 'f="$HOME/.config/smartmemory/config.toml"; mkdir -p "${f%/*}"
+        grep -Eqs "^\[(smartmemory|local)\]" "$f" || printf "\n[smartmemory]\nmode = \"local\"\n\n[local]\nllm_provider = \"none\"\n" >>"$f"'
+}
+
 new_arm() {
     mkdir -p "$ROOT/$1/home" "$ROOT/$1/proj"
     python3 -m venv "$ROOT/$1/venv"
@@ -172,6 +178,7 @@ PY
 setup_local() {  # arm: the answers are coreference, LLM provider, embeddings, spaCy size, data directory
     ( cd "$ROOT/$1/proj"
       arm_env "$1" sm env set SMARTMEMORY_CRASH_REPORTS use
+      seed_local_config "$1"
       printf 'n\nnone\nlocal\nsm\n\n' | arm_env "$1" timeout 900 sm setup --mode local
       local_mode "$1" )
 }
@@ -180,6 +187,7 @@ setup_must_fail() {  # arm: local setup must stop on the tokenizers call that 1.
     local rc=0
     ( cd "$ROOT/$1/proj"
       arm_env "$1" sm env set SMARTMEMORY_CRASH_REPORTS use
+      seed_local_config "$1"
       printf 'n\nnone\nlocal\nsm\n\n' | arm_env "$1" timeout 900 sm setup --mode local ) >"$ROOT/$1/setup.out" 2>&1 || rc=$?
     cat "$ROOT/$1/setup.out"
     [ "$rc" != 0 ] || { echo "FAIL: setup of $OLD succeeded, expected it to fail"; return 1; }
