@@ -41,7 +41,6 @@ def _enter_to_summary(monkeypatch):
     async def nothing_found(name):
         return []
 
-    monkeypatch.setattr(setup_tui, "lite_installed", lambda: True)
     monkeypatch.setattr(setup_tui, "_discover_models", nothing_found)
     rows = {}
 
