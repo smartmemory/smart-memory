@@ -38,7 +38,8 @@ class CrashReportsScreen(Screen):
     def on_mount(self) -> None:
         # Enter keeps the stored answer. Nothing stored means on.
         choices = self.query_one("#crash-list", OptionList)
-        choices.highlighted = 0 if crash_consent.stored_answer() else 1
+        self._shown = crash_consent.stored_answer()
+        choices.highlighted = 0 if self._shown else 1
         choices.focus()
         try:
             crash_consent.start_asking()
@@ -48,7 +49,9 @@ class CrashReportsScreen(Screen):
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         try:
-            crash_consent.record(event.option.id == "on")
+            chosen = event.option.id == "on"
+            if crash_consent.record(chosen, shown=self._shown) != chosen:
+                self.app.notify(crash_consent.SWITCHED_OFF_LINE)
         except crash_consent.NOT_SAVED as exc:
             self.app._setup_error = f"Your answer was not saved: {exc}"
             self.app.exit(None)
