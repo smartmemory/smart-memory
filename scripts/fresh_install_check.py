@@ -447,9 +447,21 @@ def step_install(sb: Sandbox, wheel: Path, core: Path | None, lite: bool) -> str
     return r.stdout.strip()
 
 
+def seed_local_choices(home: Path) -> None:
+    """Stored local choices: a setup without a terminal keeps these and asks nothing."""
+    config = home / ".config" / "smartmemory" / "config.toml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    text = config.read_text() if config.exists() else ""
+    if "[local]" not in text and "[smartmemory]" not in text:
+        seed = '\n[smartmemory]\nmode = "local"\n\n[local]\nllm_provider = "none"\n'
+        config.write_text(text + seed)
+
+
 def step_setup_local(
-    sb, home, proj, port, extra_env=None
+    sb, home, proj, port, extra_env=None, seed=True
 ) -> subprocess.CompletedProcess:
+    if seed:
+        seed_local_choices(home)
     return sb.sm(
         ["setup", "--mode", "local"],
         home,
@@ -596,26 +608,23 @@ def step_decision(sb, home, proj) -> str:
 def step_poison_setup(sb, home, proj, port, state) -> str:
     """Current behavior, asserted exactly:
 
-    `sm setup --mode local` still writes a local config, prints the inherited-variable
-    warning naming every undecided variable, then the post-setup doctor FAILs on the
-    inherited-variable row, so setup exits 1.
+    `sm setup --mode local` without a terminal does not use the inherited variables,
+    names them on one line, and sets up local mode from the stored choices.
     """
     r = step_setup_local(sb, home, proj, port, POISON)
     text = out_of(r)
     state["poison_setup"] = text
+    assert_setup_ok(sb, r, port)
+    lines = [
+        ln
+        for ln in text.splitlines()
+        if ln.startswith("WARNING: Not using settings inherited")
+    ]
     check(
-        r.returncode == 1,
-        f"expected exit 1 with poisoned env, got {r.returncode}\n{tail(text, 20)}",
+        len(lines) == 1,
+        f"expected one inherited-settings line, got {len(lines)}\n{tail(text, 20)}",
     )
-    warn = next(
-        (
-            ln
-            for ln in text.splitlines()
-            if ln.startswith("WARNING: SmartMemory is using settings inherited")
-        ),
-        "",
-    )
-    check(bool(warn), f"no inherited-settings warning\n{tail(text, 20)}")
+    warn = lines[0]
     missing = [n for n in POISON if n not in warn]
     check(not missing, f"warning does not name {missing}: {warn[:300]}")
     check(
@@ -632,7 +641,7 @@ def step_poison_setup(sb, home, proj, port, state) -> str:
         not leaked,
         f"setup wrote the value of {leaked} from the environment into the config file",
     )
-    return f"exit 1, warning names {len(POISON)} variables, config stays local"
+    return f"exit 0, {len(POISON)} variables left out, config stays local"
 
 
 def step_poison_doctor(sb, home, proj, port) -> str:
@@ -695,7 +704,7 @@ def step_plain_local(sb, home, proj, port) -> str:
     """A plain install that offers ``lite`` refuses local mode and changes nothing."""
     config = home / ".config" / "smartmemory" / "config.toml"
     before = config.read_bytes() if config.exists() else None
-    r = step_setup_local(sb, home, proj, port)
+    r = step_setup_local(sb, home, proj, port, seed=False)
     text = out_of(r)
     check(r.returncode == 1, f"expected exit 1, got {r.returncode}\n{tail(text, 20)}")
     for want in (LITE_MISSING, 'pip install "smartmemory[lite]"'):

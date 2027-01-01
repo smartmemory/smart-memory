@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Optional
 
 import click
-import tomli_w
 
 
 log = logging.getLogger(__name__)
@@ -532,40 +531,9 @@ def save_config(cfg: SmartMemoryConfig) -> None:
     Raises ConfigUnreadableError (writes nothing) when the file exists but cannot
     be read or parsed: rewriting it would replace the user's settings with defaults.
     """
-    path = config_path()
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    data: dict = {
-        "smartmemory": {
-            "crash_reports": cfg.crash_reports,
-            **({"contact_email": cfg.contact_email} if cfg.contact_email else {}),
-        },
-        "local": {
-            "coreference": cfg.coreference,
-            "llm_provider": cfg.llm_provider,
-            "llm_model": cfg.llm_model,
-            "llm_base_url": cfg.llm_base_url,
-            "embedding_provider": cfg.embedding_provider,
-            "spacy_model": cfg.spacy_model,
-            "daemon_port": cfg.daemon_port,
-            "data_dir": cfg.data_dir,
-        },
-        "remote": {
-            "api_url": cfg.api_url,
-            "api_key_set": cfg.api_key_set,
-            "team_id": cfg.team_id,
-        },
-    }
-    if not cfg.hook_sync:
-        data["smartmemory"]["hook_sync"] = False
-    if cfg.mode is not None:
-        data["smartmemory"]["mode"] = cfg.mode
-    elif cfg.crash_reports and cfg.hook_sync and not cfg.contact_email:
-        del data["smartmemory"]
-    # CLI-ENV-DETECT-1: keep tables other writers own (per-project env decisions).
-    from smartmemory_app.env_pin import carry_over_tables
+    from smartmemory_app.config_store import write_config
 
-    carry_over_tables(path, data)
-    path.write_text(tomli_w.dumps(data), encoding="utf-8")
+    write_config(cfg, config_path())
 
 
 def is_configured() -> bool:

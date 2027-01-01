@@ -300,6 +300,10 @@ def setup_runtime(tmp_path, monkeypatch):
     """Exercise setup dispatch/startup without models or real service managers."""
     from smartmemory_app import daemon, setup
 
+    # These runs type their answers, which only a person at a terminal can do.
+    monkeypatch.setattr("smartmemory_app.console.interactive_terminal", lambda: True)
+    monkeypatch.delenv("CI", raising=False)
+
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("SMARTMEMORY_DATA_DIR", str(tmp_path / "data"))

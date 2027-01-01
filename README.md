@@ -275,7 +275,7 @@ Keyless local semantic hop searches print a notice when the heuristic planner is
 
 ```bash
 smartmemory setup                      # Interactive first-run questionnaire
-smartmemory setup --mode local         # Skip questionnaire, set local mode
+smartmemory setup --mode local         # Set local mode (without a terminal, add --yes)
 smartmemory setup --mode remote --api-url https://your-service.example  # SMARTMEMORY_API_KEY in env
 smartmemory setup --for cursor         # Configure for Cursor instead of Claude Code
 smartmemory server                     # Start MCP server (called by MCP clients)
@@ -739,6 +739,21 @@ SMARTMEMORY_MODE=remote SMARTMEMORY_API_KEY=sk_... smartmemory server
 
 Env vars always override the config file, which is the correct path for Docker and CI. The setup TUI is automatically disabled in non-interactive environments.
 
+#### Setup without a terminal
+
+`smartmemory setup` never waits for an answer when it cannot ask one: with `--yes`, without a terminal, or with
+`CI` set. Answers piped into it are not read. It keeps what the config file holds, and stops with a message naming
+what is missing when that is not enough:
+
+```bash
+smartmemory setup --mode local --yes                    # stored choices, or the defaults
+smartmemory setup --mode remote --yes --api-key KEY
+```
+
+A `SMARTMEMORY_*` setting inherited from your shell that this project has not reviewed is not used by such a run,
+and setup says so in one line. To use one, run `sm env set NAME use` first. Run setup again with Enter all the way
+and every stored choice stays, including the data folder.
+
 <details>
 <summary><strong>Environment variables</strong></summary>
 
@@ -864,8 +879,11 @@ fixed reason).
 
 `smartmemory setup` asks whether to keep them on, in both the full-screen setup and the text questions. Enter keeps
 them on. Your answer is stored in the config file and a later setup or update keeps it. A first setup sends nothing
-before you answer. A run that cannot ask (`--yes`, no terminal, CI) keeps the stored answer, or on when there is none,
-and prints one line saying how to turn reports off. To change the answer later:
+before you answer. If you break it off at the question, or have not answered it yet, reports that were already
+waiting stay on your machine, also when you run another command. An answer releases them: run setup again or
+`sm config crash_reports true`. Without any setup, reports are on. A run that cannot ask (`--yes`, no terminal, CI)
+keeps the stored answer, or on when there is none. Setup then prints one line with what is in effect, also when
+`SMARTMEMORY_CRASH_REPORTS` decides. To change the answer later:
 
 ```bash
 sm config crash_reports false          # turn crash reports off

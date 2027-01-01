@@ -3,6 +3,8 @@
 from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock, patch
 
+import pytest
+
 from smartmemory_app.setup import (
     SetupResult,
     _can_run_tui,
@@ -193,6 +195,14 @@ class TestSeedDataDir:
         # Just verify it didn't crash — DATA_DIR is a module constant
 
 
+@pytest.fixture
+def person_at_terminal(monkeypatch):
+    """These runs type their answers, which only a person at a terminal can do."""
+    monkeypatch.setattr("smartmemory_app.console.interactive_terminal", lambda: True)
+    monkeypatch.delenv("CI", raising=False)
+
+
+@pytest.mark.usefixtures("person_at_terminal")
 class TestSetupDispatch:
     """setup() routes to TUI vs click correctly."""
 
@@ -260,6 +270,7 @@ class TestSetupDispatch:
         assert result.exit_code == 0 or "TUI unavailable" in result.output
 
 
+@pytest.mark.usefixtures("person_at_terminal")
 class TestRemoteHandoff:
     """Remote mode selection in TUI hands off to _setup_remote."""
 

@@ -1,6 +1,7 @@
 """Best-effort Unicode output for console and redirected CLI streams."""
 
 import codecs
+import os
 import sys
 
 
@@ -26,6 +27,20 @@ def interactive_terminal() -> bool:
         except Exception:
             return False
     return True
+
+
+def can_ask(*, yes: bool = False) -> bool:
+    """False with --yes, in CI, or without a terminal: such a run never waits."""
+    return not yes and not os.environ.get("CI") and interactive_terminal()
+
+
+class KeepsSubcommandArgs:
+    """Click group mixin: the group callback needs the subcommand's words, to read --yes."""
+
+    def resolve_command(self, ctx, args):
+        name, command, rest = super().resolve_command(ctx, args)
+        ctx.meta["subcommand_args"] = tuple(rest)
+        return name, command, rest
 
 
 NO_TERMINAL_MESSAGE = "{name} needs a terminal. Run it directly in a terminal window."

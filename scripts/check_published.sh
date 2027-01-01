@@ -31,6 +31,9 @@ for name in ("smartmemory", "smartmemory-core", "smartmemory-mcp", "tokenizers")
 sys.exit(0 if version("smartmemory") == sys.argv[1] else f"FAIL: wanted smartmemory {sys.argv[1]}")
 PY
 clean sm env set SMARTMEMORY_CRASH_REPORTS use
+# Stored local choices, so a setup that cannot ask (CI=1) has what it needs. A version
+# that still asks takes the piped answers instead.
+printf '\n[smartmemory]\nmode = "local"\n\n[local]\nllm_provider = "none"\n' >>"$ROOT/home/.config/smartmemory/config.toml"
 printf 'n\nnone\nlocal\nsm\n\n' | clean timeout 900 sm setup --mode local
 clean sm config | tee "$ROOT/config.txt"
 grep -Eq '^ *mode += local$' "$ROOT/config.txt" || { echo "FAIL: not in local mode"; exit 1; }

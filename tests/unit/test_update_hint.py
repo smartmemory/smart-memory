@@ -303,6 +303,9 @@ def _invoke_setup_tui(monkeypatch, config_file):
     from smartmemory_app.setup import SetupResult, setup
 
     monkeypatch.setattr(setup_mod, "_can_run_tui", lambda: True)
+    # The full-screen setup only runs with a person at a terminal.
+    monkeypatch.setattr("smartmemory_app.console.interactive_terminal", lambda: True)
+    monkeypatch.delenv("CI", raising=False)
     monkeypatch.setattr(
         "smartmemory_app.setup_tui.run_setup_tui", lambda: SetupResult(mode="local")
     )

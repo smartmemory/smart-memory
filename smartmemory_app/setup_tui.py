@@ -32,6 +32,9 @@ from textual.widgets.option_list import Option
 from smartmemory_app import crash_consent
 from smartmemory_app.lite_extra import LITE_INSTALL_CMD, lite_installed
 from smartmemory_app.setup import LITE_MISSING, NO_LOCAL_MODEL_NOTE, SetupResult
+from smartmemory_app.setup_questions import _discover_models, stored_mode
+from smartmemory_app.setup_run import stored_local_choices
+from smartmemory_app.setup_tui_crash import CrashReportsScreen
 from smartmemory_app.setup_steps import (
     PlanStep,
     estimate_phrase,
@@ -81,38 +84,6 @@ def _detect_keys() -> str:
 # ── Screens ───────────────────────────────────────────────────────────────
 
 
-class CrashReportsScreen(Screen):
-    """Asked first: the answer is stored before setup does anything else."""
-
-    BINDINGS = [Binding("q", "quit", "Quit")]
-
-    def compose(self) -> ComposeResult:
-        yield Header()
-        with Center():
-            with Vertical(id="crash-box"):
-                yield Static("\n[bold]Crash reports[/bold]\n")
-                yield Static(escape(crash_consent.NOTICE) + "\n")
-                yield OptionList(
-                    Option("Keep crash reports on", id="on"),
-                    Option("Turn crash reports off", id="off"),
-                    id="crash-list",
-                )
-        yield Footer()
-
-    def on_mount(self) -> None:
-        # Enter keeps the stored answer. Nothing stored means on.
-        choices = self.query_one("#crash-list", OptionList)
-        choices.highlighted = 0 if crash_consent.stored_answer() else 1
-        choices.focus()
-
-    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        crash_consent.record(event.option.id == "on")
-        self.app.switch_screen(WelcomeScreen())
-
-    def action_quit(self) -> None:
-        self.app.exit(None)
-
-
 class WelcomeScreen(Screen):
     BINDINGS = [Binding("q", "quit", "Quit")]
 
@@ -132,6 +103,10 @@ class WelcomeScreen(Screen):
                     id="mode-list",
                 )
         yield Footer()
+
+    def on_mount(self) -> None:
+        if stored_mode() == "local":
+            self.query_one("#mode-list", OptionList).highlighted = 1
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         if event.option.id == "remote":
@@ -168,8 +143,16 @@ class LLMScreen(Screen):
                 yield Static(f"\nKeys: {_detect_keys()}\n", id="key-badges")
         yield Footer()
 
+    def on_mount(self) -> None:
+        ids = [pid for pid, _ in LLM_PROVIDERS]
+        if self.app._result.llm_provider in ids:
+            at = ids.index(self.app._result.llm_provider)
+            self.query_one("#llm-list", OptionList).highlighted = at
+
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         provider = str(event.option.id)
+        if provider != self.app._result.llm_provider:
+            self.app._result.llm_model = ""  # a model belongs to its provider
         self.app._result.llm_provider = provider
         if provider in LOCAL_MODEL_PROVIDERS:
             self.app.push_screen(ModelScreen(provider))
@@ -231,8 +214,14 @@ class ModelScreen(Screen):
                 model_list.add_option(Option(label, id=name))
         else:
             status.update(f"[yellow]Could not reach {self._provider}[/yellow]\n")
+        # The stored model stays on the list and selected, found or not.
+        kept = self.app._result.llm_model
+        names = [NO_MODEL_ID] + [m["name"] for m in models]
+        if kept and kept not in names:
+            model_list.add_option(Option(f"{kept} (stored)", id=kept))
+            names.append(kept)
         model_list.display = True
-        model_list.highlighted = 0
+        model_list.highlighted = names.index(kept) if kept else 0
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         chosen = str(event.option.id)
@@ -271,10 +260,13 @@ class EmbeddingScreen(Screen):
         yield Footer()
 
     def on_mount(self) -> None:
-        # Highlight openai if key detected
-        if os.environ.get("OPENAI_API_KEY"):
-            ol = self.query_one("#embed-list", OptionList)
-            ol.highlighted = 1  # openai is index 1
+        # The stored provider, else openai when its key is detected.
+        ids = [pid for pid, _ in EMBEDDING_PROVIDERS]
+        kept = stored_local_choices().get("embedding_provider")
+        if kept is None and os.environ.get("OPENAI_API_KEY"):
+            kept = "openai"
+        ol = self.query_one("#embed-list", OptionList)
+        ol.highlighted = ids.index(kept) if kept in ids else 0
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         self.app._result.embedding_provider = str(event.option.id)
@@ -558,43 +550,6 @@ class ProgressScreen(Screen):
             self.app.exit(self.app._result)
 
 
-# ── Model discovery ───────────────────────────────────────────────────────
-
-
-async def _discover_models(provider: str) -> list[dict]:
-    """Fetch available models from local/API provider."""
-    import httpx
-
-    try:
-        async with httpx.AsyncClient(timeout=5) as client:
-            if provider == "ollama":
-                r = await client.get("http://localhost:11434/api/tags")
-                r.raise_for_status()
-                models = r.json().get("models", [])
-                return [
-                    {"name": m["name"], "size": _format_size(m.get("size", 0))}
-                    for m in models
-                ]
-            elif provider == "lmstudio":
-                r = await client.get("http://localhost:1234/v1/models")
-                r.raise_for_status()
-                return [{"name": m["id"]} for m in r.json().get("data", [])]
-    except Exception:
-        pass
-    return []
-
-
-def _format_size(size_bytes: int) -> str:
-    """Format byte count as human-readable (e.g., 4.7 GB)."""
-    if size_bytes <= 0:
-        return ""
-    gb = size_bytes / (1024**3)
-    if gb >= 1:
-        return f"{gb:.1f} GB"
-    mb = size_bytes / (1024**2)
-    return f"{mb:.0f} MB"
-
-
 # ── App ───────────────────────────────────────────────────────────────────
 
 
@@ -632,12 +587,12 @@ class SetupApp(App):
 
     def __init__(self) -> None:
         super().__init__()
-        self._result = SetupResult()
+        self._result = SetupResult(**stored_local_choices())
         self._setup_error: str | None = None
 
     def on_mount(self) -> None:
         ask = crash_consent.should_ask()
-        self.push_screen(CrashReportsScreen() if ask else WelcomeScreen())
+        self.push_screen(CrashReportsScreen(WelcomeScreen) if ask else WelcomeScreen())
 
 
 # ── Entry point ───────────────────────────────────────────────────────────
