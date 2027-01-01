@@ -13,7 +13,8 @@
 - fix: the full-screen setup kept neither a stored LLM provider nor a stored embedding provider that is not on its list. It now shows it as the first, highlighted row, so Enter keeps provider, model and address.
 - fix: a setup stopped between storing the answer and removing its "question open" mark held that computer's crash reports back for good. A stored answer now wins over the mark, and the mark is made only when no answer is stored. A program that saves other settings while the question is open no longer writes the default as if it were an answer.
 - change: the install checks (`scripts/check_install.sh`, `check_published.sh`, `fresh_install_check.py`) store their local choices before setup.
-- test: `tests/cli/test_setup_crash_reports.py`, `tests/cli/test_setup_crash_reports_breaks.py`.
+- fix: `fresh_install_check.py` expected exit 0 from a setup that left shell settings out. That setup exits 1 because its closing `sm doctor` still fails on them, and the check now asserts exactly that.
+- test: `tests/cli/test_setup_crash_reports.py`, `tests/cli/test_setup_crash_reports_breaks.py`, `tests/cli/test_setup_crash_reports_left.py`, `tests/unit/test_fresh_install_check.py`.
 
 ## Unreleased - Crash reports carry no user text, and off means off (BUG-LITE-CRASH-REPORT-CARRIES-USER-TEXT-1)
 

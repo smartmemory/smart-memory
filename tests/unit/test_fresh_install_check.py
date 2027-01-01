@@ -259,3 +259,43 @@ def test_install_compares_the_whole_version(tmp_path, monkeypatch, shown, passes
         return
     with pytest.raises(fic.StepFailed, match="wheel is 2.0.28.post3"):
         fic.step_install(sb, wheel, None, False)
+
+
+def poisoned_setup(root, code, *rows):
+    """A setup run that left the poisoned settings out and printed these doctor rows."""
+    config = root / ".config" / "smartmemory" / "config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text(
+        '[smartmemory]\nmode = "local"\n\n[local]\nllm_provider = "none"\n'
+    )
+    names = ", ".join(fic.POISON)
+    out = (
+        "".join(f"  {row}\n" for row in rows)
+        + "daemon running at http://127.0.0.1:19000\n"
+    )
+    err = f"WARNING: Not using settings inherited from your shell: {names} (this run cannot ask).\n"
+    return Answers(root, (code, out, err))
+
+
+INHERITED_ROW = "FAIL  Inherited SMARTMEMORY_* vars  nobody chose them"
+
+
+def test_poison_setup_accepts_the_one_inherited_row_failing(tmp_path):
+    sb = poisoned_setup(tmp_path, 1, INHERITED_ROW)
+    said = fic.step_poison_setup(sb, tmp_path, tmp_path, 19000, {})
+    assert said.startswith("exit 1")
+
+
+@pytest.mark.parametrize(
+    "code, rows",
+    [
+        (0, [INHERITED_ROW]),
+        (1, [INHERITED_ROW, "FAIL  Local daemon  not running"]),
+        (1, []),
+    ],
+    ids=["exit-0", "second-failure", "no-failed-row"],
+)
+def test_poison_setup_refuses_other_outcomes(tmp_path, code, rows):
+    sb = poisoned_setup(tmp_path, code, *rows)
+    with pytest.raises(fic.StepFailed):
+        fic.step_poison_setup(sb, tmp_path, tmp_path, 19000, {})

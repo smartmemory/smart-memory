@@ -609,12 +609,26 @@ def step_poison_setup(sb, home, proj, port, state) -> str:
     """Current behavior, asserted exactly:
 
     `sm setup --mode local` without a terminal does not use the inherited variables,
-    names them on one line, and sets up local mode from the stored choices.
+    names them on one line, and sets up local mode from the stored choices. The doctor
+    run at the end of setup still FAILs on the inherited-variable row, because later
+    commands in the same shell would use them, so setup exits 1. No other row fails.
     """
     r = step_setup_local(sb, home, proj, port, POISON)
     text = out_of(r)
     state["poison_setup"] = text
-    assert_setup_ok(sb, r, port)
+    check(
+        r.returncode == 1,
+        f"expected exit 1 with poisoned env, got {r.returncode}\n{tail(text, 20)}",
+    )
+    check(
+        f"daemon running at http://127.0.0.1:{port}" in text,
+        f"setup did not report the daemon at 127.0.0.1:{port}\n{tail(text, 20)}",
+    )
+    failed = [ln.strip() for ln in text.splitlines() if ln.strip().startswith("FAIL ")]
+    check(
+        len(failed) == 1 and "Inherited SMARTMEMORY_* vars" in failed[0],
+        f"expected only the inherited-variable row to fail, got {failed}",
+    )
     lines = [
         ln
         for ln in text.splitlines()
@@ -641,7 +655,7 @@ def step_poison_setup(sb, home, proj, port, state) -> str:
         not leaked,
         f"setup wrote the value of {leaked} from the environment into the config file",
     )
-    return f"exit 0, {len(POISON)} variables left out, config stays local"
+    return f"exit 1, {len(POISON)} variables left out, config stays local"
 
 
 def step_poison_doctor(sb, home, proj, port) -> str:
