@@ -7,10 +7,11 @@ Every writer here changes that one setting and nothing else.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import click
 
-from smartmemory_app import config, crash_reporter
+from smartmemory_app import config, config_store, console, crash_reporter
 from smartmemory_app.env_pin import write_config_table
 from smartmemory_app.env_sources import ConfigUnreadableError, read_config_table_strict
 
@@ -35,6 +36,16 @@ OFF_LINE = (
     "Anonymous crash reports are off. Turn them on with: sm config crash_reports true"
 )
 UNREADABLE_LINE = "Anonymous crash reports are off: the config file cannot be read."
+ENV_OFF_LINE = (
+    f"Anonymous crash reports are off because {ENV_SWITCH} is set in this shell. "
+    "It wins over the config file."
+)
+HELD_LINE = (
+    "Anonymous crash reports wait for your answer and none are sent until then. "
+    "Answer with: sm config crash_reports true (or false)"
+)
+# What saving an answer can raise: a busy or broken config file, or the disk.
+NOT_SAVED = (click.ClickException, OSError)
 
 
 def first_setup() -> bool:
@@ -62,14 +73,56 @@ def should_ask() -> bool:
 
 
 def save_answer(on: bool) -> None:
-    """Write ``crash_reports`` and leave every other line of the config as it is."""
-    path = config.config_path().resolve()
-    raw = read_config_table_strict(path)
-    raw.pop("crash_reports", None)  # a line above the sections would still count
-    if not isinstance(raw.get("smartmemory"), dict):
-        raw["smartmemory"] = {}
-    raw["smartmemory"]["crash_reports"] = on
-    write_config_table(path, raw)
+    """Write ``crash_reports`` and leave every other setting of the config as it is."""
+    with config_store.config_lock(config.config_path()) as path:
+        raw = read_config_table_strict(path)
+        raw.pop("crash_reports", None)  # a line above the sections would still count
+        if not isinstance(raw.get("smartmemory"), dict):
+            raw["smartmemory"] = {}
+        raw["smartmemory"]["crash_reports"] = on
+        write_config_table(path, raw)
+    config_store.clear_answer_pending()
+
+
+def remove_config_keeping_no(path: Path) -> None:
+    """Uninstall. A stored no is never away from the disk: the file is replaced in one step."""
+    with config_store.config_lock(path):
+        if not path.exists():
+            return
+        if stored_answer():
+            path.unlink()
+            click.echo(f"Removed config file: {path}")
+            return
+        write_config_table(path, {"smartmemory": {"crash_reports": False}})
+    click.echo(f"Removed your settings from: {path}")
+    click.echo("Kept one setting there: crash reports stay off")
+
+
+def _answered() -> bool:
+    raw = read_config_table_strict(config.config_path())
+    return "crash_reports" in raw or "crash_reports" in raw.get("smartmemory", {})
+
+
+def start_asking() -> None:
+    """A first setup is about to ask: no program sends a report until there is an answer."""
+    if first_setup() and _readable() and not _answered():
+        config_store.mark_answer_pending()
+
+
+def status_line() -> str:
+    """One true line about what happens to reports now."""
+    if not _readable():
+        return UNREADABLE_LINE
+    if not config.load_config().crash_reports:
+        # Off in the file, or off only because of the environment.
+        return ENV_OFF_LINE if stored_answer() else OFF_LINE
+    return HELD_LINE if config_store.answer_pending() else ON_LINE
+
+
+def report_environment() -> None:
+    """A path that did not ask still says so when the environment decides."""
+    if ENV_SWITCH in os.environ:
+        click.echo(status_line())
 
 
 def record(on: bool) -> None:
@@ -88,22 +141,21 @@ def hold_until_answered() -> None:
 
 def ask(*, yes: bool) -> None:
     """The text form of the question. A run that cannot ask prints one line."""
-    from smartmemory_app.console import interactive_terminal
-
-    if not _readable():
-        click.echo(UNREADABLE_LINE)
-        return
-    if ENV_SWITCH in os.environ:
-        if config.load_config().crash_reports:
-            click.echo(ON_LINE)
+    if not _readable() or ENV_SWITCH in os.environ:
+        click.echo(status_line())
         crash_reporter.release_sending()
         return
-    if yes or os.environ.get("CI") or not interactive_terminal():
+    if not console.can_ask(yes=yes):
+        # Somebody was asked and gave no answer: only --yes or a person may answer.
+        if not yes and config_store.answer_pending():
+            click.echo(HELD_LINE)
+            return
         on = stored_answer()
         record(on)
         click.echo(ON_LINE if on else OFF_LINE)
         return
     click.echo(NOTICE)
+    start_asking()
     record(click.confirm(QUESTION, default=stored_answer()))
     click.echo("")
 
@@ -118,5 +170,7 @@ def config_command(value: str | None) -> None:
         record(value == "true")
     on = stored_answer()
     click.echo(f"crash_reports = {'true' if on else 'false'}")
+    if on and config_store.answer_pending():
+        click.echo(HELD_LINE)
     if on and not config.load_config().crash_reports:
         click.echo(f"Reports stay off here because {ENV_SWITCH} is set in this shell.")

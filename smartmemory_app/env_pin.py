@@ -23,12 +23,14 @@ import logging
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import click
 import tomli_w
 
 from smartmemory_app import env_sources
+from smartmemory_app.config_store import ConfigBusyError, config_lock
 from smartmemory_app.env_sources import (
     ConfigUnreadableError,
     CHECK_SWITCH,
@@ -52,6 +54,7 @@ _SECRET_SUFFIXES = ("_KEY", "_TOKEN", "_SECRET", "_PASSWORD")
 # doctor (it reports these variables itself), help, and the env command itself.
 # Decisions still apply to them.
 _QUIET_COMMANDS = frozenset({"lifecycle", "doctor", "help", "server", "env"})
+_SETUP_COMMANDS = frozenset({"setup", "init"})
 
 _applied = False
 
@@ -169,10 +172,24 @@ def write_config_table(path: Path, raw: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(tomli_w.dumps(raw))
-        os.replace(tmp, path)
+        if path.exists():  # a new temporary file is private: keep the user's own mode
+            os.chmod(tmp, path.stat().st_mode & 0o777)
+        _replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+def _replace(source: str, target: Path) -> None:
+    """os.replace, retried: Windows refuses it while another program reads the file."""
+    for attempt in range(20):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
 
 
 def set_decision(
@@ -187,10 +204,17 @@ def set_decision(
     if decision == "override":
         if err := override_error(name, value or ""):
             raise ValueError(err)
-    path = path or _config_file()
-    raw = read_config_table_strict(path)
+    with config_lock(path or _config_file()) as target:
+        raw = read_config_table_strict(target)
+        _add_decision(raw, project_key(project_dir), name, decision, value)
+        write_config_table(target, raw)
+
+
+def _add_decision(
+    raw: dict, key: str, name: str, decision: str, value: str | None
+) -> None:
     projects = raw.setdefault("projects", {})
-    entry = projects.setdefault(project_key(project_dir), {})
+    entry = projects.setdefault(key, {})
     entry.setdefault("env", {})[name] = decision
     overrides = entry.setdefault("env_override", {})
     if decision == "override":
@@ -199,10 +223,17 @@ def set_decision(
         overrides.pop(name, None)
     if not overrides:
         del entry["env_override"]
-    write_config_table(path, raw)
 
 
 def clear_decisions(
+    name: str | None = None, project_dir=None, path: Path | None = None
+) -> list[str]:
+    """Forget decisions for one project. Returns the names forgotten."""
+    with config_lock(path or _config_file()) as target:
+        return _clear_decisions(name, project_dir, target)
+
+
+def _clear_decisions(
     name: str | None = None, project_dir=None, path: Path | None = None
 ) -> list[str]:
     """Forget one (or every) decision for this project. Returns names removed."""
@@ -329,6 +360,23 @@ def _stdin_is_tty() -> bool:
         return False
 
 
+def _leave_out(pending: list[InheritedVar]) -> None:
+    """This run cannot ask: do not use the inherited values, and say so. Nothing is saved."""
+    left = [
+        v.name
+        for v in pending
+        # The crash report switch can only turn reports off, so keeping it is the safe side.
+        if v.name != "SMARTMEMORY_CRASH_REPORTS"
+        and _unset_inherited(os.environ, v.name)
+    ]
+    if left:
+        click.echo(
+            f"WARNING: Not using settings inherited from your shell: {', '.join(left)} (this "
+            "run cannot ask). To use one, run: sm env set NAME use",
+            err=True,
+        )
+
+
 def check_inherited(command: str | None, is_tty=None) -> None:
     """CLI entry hook: apply decisions, then ask (TTY) or warn once (no TTY)."""
     ensure_applied()
@@ -337,12 +385,22 @@ def check_inherited(command: str | None, is_tty=None) -> None:
     pending = [v for v in inherited_vars() if v.decision is None]
     if not pending:
         return
-    if not (_stdin_is_tty() if is_tty is None else is_tty):
+    tty = _stdin_is_tty() if is_tty is None else is_tty
+    ctx = click.get_current_context(silent=True)
+    args = ctx.meta.get("subcommand_args", ()) if ctx else ()
+    unasked = "--yes" in args or "-y" in args or bool(os.environ.get("CI"))
+    if command in _SETUP_COMMANDS and (unasked or not tty):
+        _leave_out(pending)
+        return
+    if not tty:
         click.echo(warning_line(pending), err=True)
+        return
+    if unasked:
+        _leave_out(pending)
         return
     try:
         prompt_decisions(pending, project_key())
-    except ConfigUnreadableError as exc:
+    except (ConfigUnreadableError, ConfigBusyError) as exc:
         # Never lose the user's command over a broken config: say why, carry on.
         click.echo(exc.format_message(), err=True)
         return

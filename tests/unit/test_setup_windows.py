@@ -77,6 +77,14 @@ def test_setup_tui_cleanup_never_masks_error(monkeypatch, failure):
         setup_tui.run_setup_tui()
 
 
+@pytest.fixture
+def person_at_terminal(monkeypatch):
+    """These runs type their answers, which only a person at a terminal can do."""
+    monkeypatch.setattr("smartmemory_app.console.interactive_terminal", lambda: True)
+    monkeypatch.delenv("CI", raising=False)
+
+
+@pytest.mark.usefixtures("person_at_terminal")
 @pytest.mark.parametrize("mode", ["local", "remote"])
 def test_windows_setup_click_flow_persists_config(tmp_path, monkeypatch, mode):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))

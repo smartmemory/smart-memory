@@ -280,6 +280,14 @@ def test_setup_aborts_when_core_missing(runner):
     assert "Traceback" not in result.output
 
 
+@pytest.fixture
+def person_at_terminal(monkeypatch):
+    """These runs type their answers, which only a person at a terminal can do."""
+    monkeypatch.setattr("smartmemory_app.console.interactive_terminal", lambda: True)
+    monkeypatch.delenv("CI", raising=False)
+
+
+@pytest.mark.usefixtures("person_at_terminal")
 def test_setup_proceeds_on_healthy_core(runner, tmp_path):
     with (
         patch("importlib.metadata.version", _fake_pkg_version(MIN_CORE_VERSION)),
@@ -292,6 +300,7 @@ def test_setup_proceeds_on_healthy_core(runner, tmp_path):
     setup_click.assert_called_once_with("local", None, None)
 
 
+@pytest.mark.usefixtures("person_at_terminal")
 def test_setup_warns_but_proceeds_when_socks_proxy_support_is_missing(
     runner, tmp_path, monkeypatch
 ):

@@ -195,6 +195,8 @@ def test_yes_keeps_the_stored_no_and_the_stored_choices(sent, terminal):
 
 @pytest.mark.parametrize("how", ["yes", "no_terminal", "ci"])
 def test_a_run_that_cannot_ask_says_how_to_turn_it_off(sent, monkeypatch, how):
+    if how != "yes":  # without --yes, only stored local choices can be kept
+        write_config('[smartmemory]\nmode = "local"\n[local]\nllm_provider = "none"\n')
     if how != "no_terminal":
         monkeypatch.setattr(
             "smartmemory_app.console.interactive_terminal", lambda: True
@@ -347,3 +349,6 @@ def test_full_screen_setup_stores_no_and_enter_keeps_it(sent):
 def test_full_screen_setup_does_not_ask_when_the_environment_decides(sent, monkeypatch):
     monkeypatch.setenv("SMARTMEMORY_CRASH_REPORTS", "0")
     assert _tui([]) == "WelcomeScreen"
+
+
+# ── Fix round 1: two programs, an interruption, and the other answers of setup ──

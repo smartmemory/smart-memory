@@ -30,6 +30,7 @@ from typing import Callable, Optional
 import click
 
 from smartmemory_app import setup_state, setup_verify
+from smartmemory_app.config_store import config_lock
 from smartmemory_app.setup_state import (
     DONE,
     FAILED,
@@ -96,12 +97,17 @@ def _cfg_from(choices: dict):
 
 
 def stored_local_choices() -> dict:
-    """What an earlier local setup stored, so --yes does not replace it with defaults."""
-    from smartmemory_app.config import load_config
+    """The local choices the config file holds: what setup shows and what Enter keeps.
+
+    Outside local mode, a [local] table that holds nothing but the built-in defaults
+    was written by another save (a hosted login), not chosen, so it counts as none.
+    """
+    from smartmemory_app.config import SmartMemoryConfig, config_path, load_config
+    from smartmemory_app.env_sources import read_config_table
 
     cfg = load_config(apply_env=False)
-    if cfg.mode != "local":
-        return {}
+    written = read_config_table(config_path()).get("local", {})
+    default = SmartMemoryConfig()
     names = (
         "coreference",
         "llm_provider",
@@ -110,7 +116,13 @@ def stored_local_choices() -> dict:
         "spacy_model",
         "data_dir",
     )
-    return {name: getattr(cfg, name) for name in names}
+    chosen = any(
+        getattr(cfg, name) != getattr(default, name)
+        for name in (*names, "llm_base_url")
+    )
+    if cfg.mode != "local" and not chosen:
+        return {}
+    return {name: getattr(cfg, name) for name in names if name in written}
 
 
 class SetupRun:
@@ -228,9 +240,10 @@ class SetupRun:
 
         key, choices = step.key, self.state.choices
         if key == "config":
-            from smartmemory_app.config import save_config
+            from smartmemory_app.config import config_path, save_config
 
-            save_config(_cfg_from(choices))
+            with config_lock(config_path()):
+                save_config(_cfg_from(choices))
         elif key == "spacy":
             setup._ensure_spacy(choices.get("spacy_model", "en_core_web_sm"))
         elif key == "embedding":

@@ -374,11 +374,13 @@ def test_first_run_discloses_automatic_reporting(capture, monkeypatch):
         "check_installation",
         lambda: SimpleNamespace(ok=True, socks_support_ok=True),
     )
-    first = CliRunner().invoke(setup.setup, ["--mode", "local"])
-    assert first.exit_code == 0
+    # No terminal: a hosted run with its key given is one that never has to ask.
+    hosted = ["--mode", "remote", "--api-key", "test-key"]
+    first = CliRunner().invoke(setup.setup, hosted)
+    assert first.exit_code == 0, first.output
     assert crash_consent.ON_LINE in first.output
     config.save_config(config.SmartMemoryConfig(mode="local", crash_reports=False))
-    again = CliRunner().invoke(setup.setup, ["--mode", "local"])
+    again = CliRunner().invoke(setup.setup, hosted)
     assert again.exit_code == 0 and crash_consent.ON_LINE not in again.output
     assert not capture["rows"]
 

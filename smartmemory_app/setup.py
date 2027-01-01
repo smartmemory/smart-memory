@@ -46,6 +46,15 @@ from smartmemory_app.daemon import (
 from smartmemory_app.support_diagnostics import download_failure, log_download_start
 from smartmemory_app.diagnostics import redact_credentials
 from smartmemory_app.doctor import after_setup as _doctor_after_setup
+from smartmemory_app.setup_questions import (
+    LOCAL_DEFAULTS,
+    NO_LOCAL_MODEL_NOTE,  # noqa: F401  (the full-screen setup imports it from here)
+    _ask_local_choices,
+    _prompt_local_model,  # noqa: F401
+    prompt_api_key,
+    stored_mode,
+    unattended_key,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -384,17 +393,9 @@ def setup(
                 _setup_tool_config(for_tool)
             return
 
-    if yes and mode is None:
-        mode = "local"
-    if (
-        yes
-        and mode == "remote"
-        and not (api_key or os.environ.get("SMARTMEMORY_API_KEY"))
-    ):
-        raise click.ClickException(
-            "Remote setup with --yes needs an API key.\n"
-            "Fix: run sm setup --mode remote --yes --api-key KEY"
-        )
+    if mode is None and (yes or not _console.can_ask()):
+        mode = stored_mode() or ("local" if yes else None)
+    api_key = unattended_key(mode, api_key, api_url, yes)
 
     # Branch 1: Flags provided — use click flow directly
     # _setup_click() already handles daemon start for local mode internally
@@ -415,6 +416,7 @@ def setup(
                 click.echo("Setup cancelled.")
                 return
             crash_reporter.release_sending()  # the first screen stored the answer
+            crash_consent.report_environment()
             if result.mode == "remote":
                 # TUI only selected mode — hand off to click-based remote setup
                 _setup_remote(api_key, api_url)
@@ -472,7 +474,8 @@ def _setup_click(
         click.echo("Where do you want to store memories?")
         click.echo("  1. Local:  on this machine, no account needed")
         click.echo("  2. Remote: SmartMemory hosted service (api.smartmemory.ai)")
-        choice = click.prompt(">", type=click.Choice(["1", "2"]), default="1")
+        kept = "2" if stored_mode() == "remote" else "1"
+        choice = click.prompt(">", type=click.Choice(["1", "2"]), default=kept)
         mode = "local" if choice == "1" else "remote"
 
     if mode == "remote":
@@ -538,18 +541,9 @@ def _resume_setup(state, *, api_key: str | None = None, yes: bool = False) -> No
     """Continue an unfinished run with its saved choices (no questions asked again)."""
     from smartmemory_app.setup_run import SetupRun
 
-    if (
-        yes
-        and state.choices.get("mode") == "remote"
-        and not (api_key or os.environ.get("SMARTMEMORY_API_KEY"))
-    ):
-        from smartmemory_app.config import load_config
-
-        if not load_config(apply_env=False).api_key_set:
-            raise click.ClickException(
-                "Remote setup with --yes needs an API key.\n"
-                "Fix: run sm setup --mode remote --yes --api-key KEY"
-            )
+    crash_consent.report_environment()
+    if state.choices.get("mode") == "remote":
+        api_key = unattended_key("remote", api_key, state.choices.get("api_url"), yes)
     run = SetupRun(state, api_key=api_key)
     run.resume()
     mode = state.choices.get("mode", "local")
@@ -724,9 +718,11 @@ def _apply_setup_result(
                  Used by ProgressScreen for per-step UI updates.
         on_log: Optional sink for newline-only model download progress lines.
     """
-    from smartmemory_app.setup_run import SetupRun
+    from smartmemory_app.setup_run import SetupRun, stored_local_choices
 
     data_dir = str(Path(result.data_dir).expanduser())
+    # Left as stored (say "~/memories") when the person did not change it.
+    unchanged = result.data_dir == stored_local_choices().get("data_dir")
     choices = {
         "mode": result.mode,
         "coreference": result.coreference,
@@ -734,7 +730,7 @@ def _apply_setup_result(
         "llm_model": result.llm_model,
         "embedding_provider": result.embedding_provider,
         "spacy_model": result.spacy_model,
-        "data_dir": data_dir,
+        "data_dir": result.data_dir if unchanged else data_dir,
         "seed_dir": data_dir,
     }
     # SETUP-RESUMABLE-1: the same steps and checks as the text flow, saved after
@@ -865,33 +861,6 @@ def _persist_env_var(name: str, value: str) -> None:
     os.environ[name] = value
 
 
-# Shown wherever the local model choice is made (click prompt and TUI model screen).
-NO_LOCAL_MODEL_NOTE = (
-    "No local model chosen: SmartMemory will not use your local model for extraction "
-    "until you add one. Add it later with: sm config llm_model <model name>"
-)
-
-
-def _prompt_local_model(provider: str) -> str:
-    """Ask which local model to use. The default is none, stored as an empty name."""
-    click.echo(f"\nWhich {provider} model should SmartMemory use? Default: none.")
-    click.echo(f"  {NO_LOCAL_MODEL_NOTE}")
-    choice = click.prompt("Local model name", default="none").strip()
-    return "" if choice.lower() == "none" else choice
-
-
-# SETUP-RESUMABLE-1: what ``sm setup --yes`` answers to every local question.
-LOCAL_DEFAULTS = {
-    "mode": "local",
-    "coreference": False,
-    "llm_provider": "groq",
-    "llm_model": "",
-    "embedding_provider": "local",
-    "spacy_model": "en_core_web_sm",
-    "data_dir": "~/.smartmemory",
-}
-
-
 def _setup_local(tracker=None, *, yes: bool = False) -> bool:
     """Ask pipeline questions, write config, wire Claude Code hooks.
 
@@ -908,8 +877,9 @@ def _setup_local(tracker=None, *, yes: bool = False) -> bool:
     # DIST-UPDATE-HINT-1: read before the config step writes the mode.
     was_first_run = crash_consent.first_setup()
 
+    keep = yes or (not _console.can_ask() and stored_mode() == "local")
     choices = (
-        {**LOCAL_DEFAULTS, **stored_local_choices()} if yes else _ask_local_choices()
+        {**LOCAL_DEFAULTS, **stored_local_choices()} if keep else _ask_local_choices()
     )
     choices["restart"] = is_running(require_healthy=False)
     run = SetupRun.fresh(choices, tracker=tracker or StepTracker())
@@ -919,115 +889,6 @@ def _setup_local(tracker=None, *, yes: bool = False) -> bool:
     # the downloads, since a daemon can start or stop while they run.
     run.run(stop_before="daemon")
     return was_first_run
-
-
-def _ask_local_choices() -> dict:
-    """The local-mode questions. Returns the choices (an LLM key goes to its store)."""
-    from smartmemory_app.config import LOCAL_MODEL_PROVIDERS
-
-    coref = click.confirm(
-        "\nEnable coreference resolution? "
-        "(downloads ~500MB fastcoref model on first run)",
-        default=False,
-    )
-    click.echo("\nSmartMemory needs an LLM to extract entities and relationships.")
-    click.echo("  groq         free tier, fast inference (recommended)")
-    click.echo("  claude-agent Claude Agent SDK, OAuth (no API key)")
-    click.echo("  anthropic    Anthropic API (ANTHROPIC_API_KEY)")
-    click.echo("  openai       OpenAI API (OPENAI_API_KEY)")
-    click.echo("  gemini       Google Gemini API (GEMINI_API_KEY)")
-    click.echo("  ollama       free, local (llama3.1, mistral)")
-    click.echo("  lmstudio     local, OpenAI-compatible endpoint")
-    click.echo("  none         EntityRuler only (very limited)")
-    from smartmemory_app.config import LLM_PROVIDER_TABLE
-
-    llm = click.prompt(
-        "LLM provider",
-        default="groq",
-        type=click.Choice(list(LLM_PROVIDER_TABLE), case_sensitive=False),
-    ).lower()
-
-    # Prompt for API key if the provider needs one
-    from smartmemory_app.config import LLM_PROVIDER_KEY_ENV as _LLM_KEY_ENVVAR
-
-    llm_model = ""
-    if llm in LOCAL_MODEL_PROVIDERS:
-        llm_model = _prompt_local_model(llm)
-    key_envvar = _LLM_KEY_ENVVAR.get(llm)
-    if key_envvar:
-        # Check env, then keychain, then shell profile
-        existing = os.environ.get(key_envvar, "").strip()
-        if not existing and not keyring_disabled():
-            try:
-                import keyring
-
-                existing = (
-                    keyring.get_password("smartmemory", key_envvar) or ""
-                ).strip()
-                if existing:
-                    os.environ[key_envvar] = existing  # load into current process
-            except Exception:
-                pass
-        if not existing:
-            # Try reading from shell profile as last resort
-            existing = _read_env_from_profile(key_envvar)
-            if existing:
-                os.environ[key_envvar] = existing
-        if existing:
-            api_key = click.prompt(
-                f"\n{key_envvar} ({_masked_key_hint(existing)}). Press Enter to keep, or paste new key",
-                default="",
-                hide_input=True,
-            )
-        else:
-            api_key = click.prompt(
-                f"\n{key_envvar} not set. Enter your API key (Enter to skip)",
-                default="",
-                hide_input=True,
-            )
-        if api_key.strip():
-            _persist_env_var(key_envvar, api_key.strip())
-            # Windows persistence and shell guidance are handled above.
-            if sys.platform != "win32":
-                try:
-                    if set_secret(key_envvar, api_key.strip()):
-                        click.echo("  Also stored in OS keychain.")
-                    else:
-                        click.echo(
-                            "  OS keychain disabled. Key kept in your shell profile only."
-                        )
-                except Exception as exc:
-                    logger.warning(
-                        "OS credential store unavailable, using shell profile: %s",
-                        redact_credentials(str(exc), (api_key.strip(),)),
-                    )
-
-    embedding = click.prompt(
-        "Embedding provider? (local / openai / ollama)",
-        default="local",
-    )
-
-    click.echo("\nspaCy model (used for entity extraction):")
-    click.echo("  sm  15MB, fast, good for most use cases")
-    click.echo("  md  45MB, better NER accuracy")
-    click.echo("  lg  590MB, best accuracy, slower to download")
-    spacy_size = click.prompt(
-        "Which size?",
-        type=click.Choice(["sm", "md", "lg"], case_sensitive=False),
-        default="sm",
-    )
-    spacy_model = f"en_core_web_{spacy_size}"
-
-    data_dir = click.prompt("Default data directory", default="~/.smartmemory")
-    return {
-        "mode": "local",
-        "coreference": coref,
-        "llm_provider": llm,
-        "llm_model": llm_model,
-        "embedding_provider": embedding,
-        "spacy_model": spacy_model,
-        "data_dir": data_dir,
-    }
 
 
 def _remote_api_url(api_url: str | None) -> str:
@@ -1073,15 +934,17 @@ def _remote_login(api_key: str | None, api_url: str | None = None) -> str:
     Returns the account's default team id.
     """
     import httpx
-    from smartmemory_app.config import load_config, save_config, set_api_key
+    from smartmemory_app.config import load_config, set_api_key
+    from smartmemory_app.config_store import change_config
+    from smartmemory_app.setup_questions import stored_api_key
 
     api_url = _remote_api_url(api_url)
     api_key = api_key or os.environ.get("SMARTMEMORY_API_KEY")
     if not api_key:
-        api_key = click.prompt(
-            "SmartMemory API key (stored in OS keychain, not config file)",
-            hide_input=True,
-        )
+        api_key = prompt_api_key(api_url)
+    # The same account as stored: the workspace picked for it stays picked.
+    same = api_key == stored_api_key(api_url)
+    kept_team = load_config(apply_env=False).team_id if same else ""
 
     click.echo("Validating API key...")
     try:
@@ -1095,7 +958,7 @@ def _remote_login(api_key: str | None, api_url: str | None = None) -> str:
         )
         r.raise_for_status()
         user = r.json()
-        team_id = user.get("default_team_id") or ""
+        team_id = kept_team or user.get("default_team_id") or ""
         click.echo(f"Authenticated as {user.get('email')}. Team: {team_id}")
     except Exception as e:
         raise click.ClickException(
@@ -1103,10 +966,7 @@ def _remote_login(api_key: str | None, api_url: str | None = None) -> str:
         ) from e
 
     set_api_key(api_key)  # persist to OS keychain (warns if unavailable, never raises)
-    cfg = load_config(apply_env=False)  # keep what login does not set
-    cfg.mode, cfg.api_url = "remote", api_url
-    cfg.api_key_set, cfg.team_id = True, team_id
-    save_config(cfg)
+    change_config(mode="remote", api_url=api_url, api_key_set=True, team_id=team_id)
     # HOOK-WRITE-QUEUE-1: no daemon in remote mode, so the write hooks start the
     # remote drainer (`smartmemory lifecycle drain-hooks`) for their queued jobs.
     from smartmemory_app.hook_consumer import set_remote_drain
@@ -1838,14 +1698,7 @@ def _remove_skills() -> None:
 def _remove_config_file() -> None:
     from smartmemory_app.config import config_path
 
-    path = config_path()
-    if path.exists():
-        keep_off = not crash_consent.stored_answer()
-        path.unlink()
-        click.echo(f"Removed config file: {path}")
-        if keep_off:  # a later install must not turn crash reports back on
-            crash_consent.save_answer(False)
-            click.echo(f"Kept one setting there: crash reports stay off ({path})")
+    crash_consent.remove_config_keeping_no(config_path())
 
 
 def _remove_data_dir() -> None:
